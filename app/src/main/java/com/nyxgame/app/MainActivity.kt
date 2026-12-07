@@ -174,11 +174,18 @@ class MainActivity : Activity() {
             .any { it.service.className == XrayVpnService::class.java.name }
     } catch (_: Exception) { false }
 
-    /** If Android or another VPN app kills the tunnel, the button must go back to "off". */
+    /**
+     * While connected: shows live ping and the exit IP (proof that traffic really leaves through the server),
+     * and turns the button off if Android or another VPN app kills the tunnel.
+     */
     private fun startWatchdog() {
         val id = job.get()
         Thread {
+            val exit = GameServerProbe.exitInfo()
+            if (exit != null && id == job.get() && state == "on") js("nyxExit(${JSONObject.quote(exit)})")
             while (id == job.get() && state == "on") {
+                val ping = GameServerProbe.ping()
+                if (id == job.get() && state == "on") js("nyxPing($ping)")
                 try { Thread.sleep(4000) } catch (_: InterruptedException) { return@Thread }
                 if (id != job.get() || state != "on") return@Thread
                 if (!xrayServiceRunning()) { show("off"); return@Thread }
