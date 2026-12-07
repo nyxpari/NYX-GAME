@@ -54,7 +54,9 @@ class XrayVpnService : VpnService() {
                 NotificationChannel(channelId, "NYX VPN", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val notification = Notification.Builder(this, channelId)
+        @Suppress("DEPRECATION")
+        val base = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
+        val notification = base
             .setContentTitle("NYX-GAME")
             .setContentText("موتور Xray در حال اجراست")
             .setSmallIcon(android.R.drawable.stat_sys_warning)
@@ -72,6 +74,7 @@ class XrayVpnService : VpnService() {
             stopXray()
             val builder = Builder()
                 .setSession("NYX-GAME Xray")
+                .setMtu(1500)
                 .addAddress("10.88.0.1", 32)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
@@ -87,10 +90,13 @@ class XrayVpnService : VpnService() {
             val fd = tun!!.fd
 
             val config = JSONObject(rawConfig)
-            val env = if (config.has("env")) config.getJSONObject("env") else JSONObject().also { config.put("env", it) }
-            val xrayEnv = if (env.has("xray")) env.getJSONObject("xray") else JSONObject().also { env.put("xray", it) }
-            val tunEnv = if (xrayEnv.has("tun")) xrayEnv.getJSONObject("tun") else JSONObject().also { xrayEnv.put("tun", it) }
-            tunEnv.put("fd", fd)
+            val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
+            env.put("xray.tun.fd", fd.toString())
+            // Without a TUN inbound the games' packets never reach Xray.
+            config.getJSONArray("inbounds").put(
+                JSONObject().put("tag", "tun").put("protocol", "tun").put("port", 0)
+                    .put("settings", JSONObject().put("name", "xray0").put("mtu", 1500))
+            )
 
             val clazz = Class.forName("libXray.LibXray")
             xrayClass = clazz

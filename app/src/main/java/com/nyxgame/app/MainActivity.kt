@@ -2,215 +2,168 @@ package com.nyxgame.app
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private lateinit var wireGuard: WireGuardEngine
-    private var pendingWgConfig: String? = null
-    private var pendingXrayConfig: String? = null
-    private var selectedPackages = arrayListOf<String>()
-    private var pendingServerScan = false
+    private val job = AtomicInteger()
+    @Volatile private var state = "off"
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        wireGuard = WireGuardEngine(this)
         GameServerRepository.schedule(this)
-        Thread {
-            try {
-                if (JSONArray(GameServerRepository.cachedJson(this)).length() == 0) GameServerRepository.sync(this)
-                publishServers()
-            } catch (_: Exception) { }
-        }.start()
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true
-        webView.addJavascriptInterface(NyxBridge(), "NyxAndroid")
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(Bridge(), "NyxAndroid")
         setContentView(webView)
         webView.loadUrl("file:///android_asset/index.html")
     }
 
-    inner class NyxBridge {
-        @JavascriptInterface fun installedApps(): String {
+    inner class Bridge {
+        @JavascriptInterface fun installedGames(): String {
             val out = JSONArray()
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
-                .distinctBy { it.activityInfo.packageName }
-                .filter { it.activityInfo.packageName != packageName }
-                .forEach {
-                    val item = JSONObject()
-                    item.put("name", it.loadLabel(packageManager).toString())
-                    item.put("package", it.activityInfo.packageName)
-                    out.put(item)
-                }
+            games().forEach { app ->
+                val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                val icon = app.loadIcon(packageManager)
+                icon.setBounds(0, 0, 96, 96)
+                icon.draw(Canvas(bitmap))
+                val png = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
+                out.put(JSONObject().put("name", app.loadLabel(packageManager).toString())
+                    .put("icon", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)))
+            }
             return out.toString()
         }
 
-        @JavascriptInterface fun connectWireGuard(config: String) {
+        @JavascriptInterface fun toggle() {
             runOnUiThread {
-                pendingWgConfig = config
-                val permission = VpnService.prepare(this@MainActivity)
-                if (permission != null) startActivityForResult(permission, REQ_VPN)
-                else connectPendingWireGuard()
-            }
-        }
-
-        @JavascriptInterface fun connectXray(config: String, packagesJson: String) {
-            runOnUiThread {
-                try {
-                    val arr = JSONArray(packagesJson)
-                    selectedPackages = arrayListOf()
-                    for (i in 0 until arr.length()) selectedPackages.add(arr.getString(i))
-                    pendingXrayConfig = config
+                if (state == "busy" || state == "on") disconnect()
+                else {
                     val permission = VpnService.prepare(this@MainActivity)
-                    if (permission != null) startActivityForResult(permission, REQ_VPN)
-                    else connectPendingXray()
-                } catch (e: Exception) { report("خطا: ${e.message}") }
+                    if (permission != null) startActivityForResult(permission, REQ_VPN) else connect()
+                }
             }
         }
 
-        @JavascriptInterface fun disconnect() {
-            runOnUiThread {
-                try { wireGuard.disconnect() } catch (_: Exception) {}
-                XrayVpnService.stop(this@MainActivity)
-                report("درخواست قطع اتصال ارسال شد")
-            }
-        }
-
-        @JavascriptInterface fun gameServersJson(): String = GameServerRepository.cachedJson(this@MainActivity)
-
-        @JavascriptInterface fun refreshGameServers() {
+        // Restores the button state when the app is reopened while the tunnel is still running.
+        @JavascriptInterface fun ready() {
             Thread {
-                try {
-                    val result = GameServerRepository.sync(this@MainActivity)
-                    report(if (result.changed) "منابع به‌روزرسانی شد؛ ${result.serverCount} کانفیگ دریافت شد" else "منابع تغییری نکرده‌اند؛ ${result.serverCount} کانفیگ ذخیره است")
-                    publishServers()
-                } catch (e: Exception) { report("خطا در دریافت منابع: ${e.message}") }
+                if (state == "off" && GameServerProbe.awaitAndVerify(this@MainActivity, 1000)) state = "on"
+                show(state)
             }.start()
         }
 
-        @JavascriptInterface fun scanGameServers(packagesJson: String) {
-            runOnUiThread {
-                try {
-                    val arr = JSONArray(packagesJson)
-                    selectedPackages = arrayListOf()
-                    for (i in 0 until arr.length()) selectedPackages.add(arr.getString(i))
-                    if (selectedPackages.isEmpty()) { report("ابتدا حداقل یک بازی را انتخاب کن"); return@runOnUiThread }
-                    pendingServerScan = true
-                    val permission = VpnService.prepare(this@MainActivity)
-                    if (permission != null) startActivityForResult(permission, REQ_VPN)
-                    else startPendingServerScan()
-                } catch (e: Exception) { report("خطای بررسی سرورها: ${e.message}") }
+        @JavascriptInterface fun speedTest() {
+            Thread {
+                val result = try { SpeedTest.run(state == "on") }
+                    catch (_: Exception) { JSONObject().put("error", true) }
+                js("nyxSpeed($result)")
+            }.start()
+        }
+    }
+
+    private fun games(): List<ApplicationInfo> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val known = listOf("com.tencent.ig", "com.pubg.", "com.activision.callofduty", "com.dts.freefire",
+            "com.mobile.legends", "com.epicgames.fortnite", "jp.konami.pesam", "com.supercell.",
+            "com.garena.game", "com.proxima.dfm", "com.roblox.client", "com.miHoYo.")
+        @Suppress("DEPRECATION")
+        return packageManager.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { app ->
+                app.packageName != packageName && (
+                    (Build.VERSION.SDK_INT >= 26 && app.category == ApplicationInfo.CATEGORY_GAME) ||
+                    app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
+                    known.any { app.packageName.startsWith(it) })
             }
-        }
-
-        @JavascriptInterface fun status(): String = "WireGuard=${wireGuard.lastState}"
     }
 
-    private fun connectPendingWireGuard() {
-        val config = pendingWgConfig ?: return
+    private fun connect() {
+        val id = job.incrementAndGet()
+        show("busy")
         Thread {
             try {
-                wireGuard.connect(config)
-                report("WireGuard: تونل راه‌اندازی شد")
-            } catch (e: Exception) {
-                report("خطای WireGuard: ${e.message}")
-            } finally { pendingWgConfig = null }
-        }.start()
-    }
-
-    private fun connectPendingXray() {
-        val config = pendingXrayConfig ?: return
-        try {
-            XrayVpnService.start(this, config, selectedPackages)
-            report("درخواست راه‌اندازی Xray ارسال شد؛ نتیجه اتصال باید در تست دستگاه بررسی شود")
-        } catch (e: Exception) { report("خطای Xray: ${e.message}") }
-        finally { pendingXrayConfig = null }
-    }
-
-    private fun publishServers() {
-        val json = GameServerRepository.cachedJson(this)
-        if (::webView.isInitialized) webView.post {
-            webView.evaluateJavascript("window.nyxServers && window.nyxServers(${JSONObject.quote(json)})", null)
-        }
-    }
-
-    private fun startPendingServerScan() {
-        if (!pendingServerScan) return
-        pendingServerScan = false
-        Thread {
-            try {
-                report("در حال دریافت آخرین نسخه منابع سرور...")
-                val sync = GameServerRepository.sync(this)
-                val current = JSONArray(GameServerRepository.cachedJson(this))
-                if (current.length() == 0) { report("هیچ کانفیگی از منابع دریافت نشد"); publishServers(); return@Thread }
-                try { wireGuard.disconnect() } catch (_: Exception) { }
-                XrayVpnService.stop(this)
-                try { Thread.sleep(500) } catch (_: InterruptedException) { return@Thread }
-                var index = 0
-                while (index < current.length()) {
-                    val end = minOf(index + 30, current.length())
-                    report("در حال بررسی دسته ${index / 30 + 1}؛ کانفیگ‌های ${index + 1} تا $end")
-                    for (i in index until end) {
-                        val item = current.getJSONObject(i)
-                        val label = item.optString("name", item.optString("host"))
-                        try {
-                            val xrayJson = V2RayUriParser.toXrayJson(item.getString("uri"))
-                            XrayVpnService.start(this, xrayJson, selectedPackages)
-                            if (GameServerProbe.awaitAndVerify(this)) {
-                                report("سرور قابل استفاده پیدا شد: $label؛ اتصال برای بازی‌های انتخاب‌شده برقرار شد")
-                                publishServers()
-                                return@Thread
-                            }
-                        } catch (_: Exception) { }
-                        XrayVpnService.stop(this)
-                        try { Thread.sleep(350) } catch (_: InterruptedException) { return@Thread }
-                    }
-                    index = end
+                val packages = ArrayList(games().map { it.packageName })
+                if (packages.isEmpty()) { show("nogame"); return@Thread }
+                try { GameServerRepository.sync(this) } catch (_: Exception) { }
+                for (server in fastest(JSONArray(GameServerRepository.cachedJson(this)))) {
+                    try {
+                        val config = V2RayUriParser.toXrayJson(server.getString("uri"))
+                        synchronized(job) {
+                            if (id != job.get()) return@Thread
+                            XrayVpnService.start(this, config, packages)
+                        }
+                        Thread.sleep(400)
+                        val works = GameServerProbe.awaitAndVerify(this, 6000)
+                        if (id != job.get()) return@Thread
+                        if (works) { show("on"); return@Thread }
+                    } catch (_: Exception) { }
+                    synchronized(job) { if (id == job.get()) XrayVpnService.stop(this) }
+                    Thread.sleep(500)
                 }
-                report("هیچ سرور قابل استفاده‌ای در منابع فعلی پیدا نشد")
-            } catch (e: Exception) { report("خطای بررسی دسته‌ها: ${e.message}") }
+                if (id == job.get()) show("fail")
+            } catch (_: Exception) { if (id == job.get()) show("fail") }
         }.start()
     }
 
-    private fun report(message: String) {
-        if (::webView.isInitialized) webView.post {
-            val safe = JSONObject.quote(message)
-            webView.evaluateJavascript("window.nyxStatus && window.nyxStatus($safe)", null)
+    /** Parallel TCP check so that dead servers are skipped before the slow tunnel test. */
+    private fun fastest(all: JSONArray): List<JSONObject> {
+        val candidates = (0 until all.length()).map { all.getJSONObject(it) }.shuffled().take(150)
+        val pool = Executors.newFixedThreadPool(30)
+        try {
+            val tasks = candidates.map { server ->
+                Callable {
+                    val start = System.currentTimeMillis()
+                    Socket().use { it.connect(InetSocketAddress(server.getString("host"), server.getInt("port")), 2000) }
+                    Pair(System.currentTimeMillis() - start, server)
+                }
+            }
+            return pool.invokeAll(tasks, 12, TimeUnit.SECONDS)
+                .mapNotNull { future -> try { future.get() } catch (_: Exception) { null } }
+                .sortedBy { it.first }.take(25).map { it.second }
+        } finally { pool.shutdownNow() }
+    }
+
+    private fun disconnect() {
+        synchronized(job) {
+            job.incrementAndGet()
+            XrayVpnService.stop(this)
         }
+        show("off")
+    }
+
+    private fun show(value: String) {
+        state = value
+        js("nyxState('$value')")
+    }
+
+    private fun js(code: String) {
+        if (::webView.isInitialized) webView.post { webView.evaluateJavascript(code, null) }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_VPN) {
-            if (resultCode == RESULT_OK) {
-                if (pendingWgConfig != null) connectPendingWireGuard()
-                if (pendingXrayConfig != null) connectPendingXray()
-                if (pendingServerScan) startPendingServerScan()
-            } else { pendingServerScan = false; report("مجوز VPN تأیید نشد") }
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
-    }
-
-    override fun onDestroy() {
-        if (::webView.isInitialized) webView.destroy()
-        super.onDestroy()
+        if (requestCode == REQ_VPN) { if (resultCode == RESULT_OK) connect() else show("denied") }
     }
 
     companion object { private const val REQ_VPN = 701 }
