@@ -7,13 +7,13 @@
 :root{--bg:#05070c;--panel:#101722;--panel2:#0b111b;--blue:#00c8ff;--muted:#91a1b7;--line:#1e3043}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#102b40 0%,#05070c 55%);color:#f4f8ff;font-family:Tahoma,Arial,sans-serif;min-height:100vh}
 header{padding:22px 18px 14px;text-align:center}header .logo{font-size:30px;font-weight:900;letter-spacing:3px;color:#eafaff;text-shadow:0 0 18px #00bfff88}header p{margin:6px 0;color:var(--muted);font-size:12px}
-main{padding:0 14px 90px;max-width:760px;margin:auto}.tabs{display:flex;gap:7px;overflow-x:auto;padding:8px 0 14px;scrollbar-width:none}.tabs button{white-space:nowrap;border:1px solid var(--line);border-radius:12px;background:#0b121d;color:#b9c9d9;padding:11px 14px;font-weight:bold}.tabs button.active{background:#07334a;border-color:var(--blue);color:#fff;box-shadow:0 0 15px #00c8ff30}
+main{padding:0 14px 165px;max-width:760px;margin:auto}.tabs{display:flex;gap:7px;overflow-x:auto;padding:8px 0 14px;scrollbar-width:none}.tabs button{white-space:nowrap;border:1px solid var(--line);border-radius:12px;background:#0b121d;color:#b9c9d9;padding:11px 14px;font-weight:bold}.tabs button.active{background:#07334a;border-color:var(--blue);color:#fff;box-shadow:0 0 15px #00c8ff30}
 .panel{display:none;background:linear-gradient(145deg,#111c2aee,#0a1019ee);border:1px solid #20354a;border-radius:20px;padding:17px;box-shadow:0 12px 35px #0008}.panel.active{display:block}.heading{font-size:18px;font-weight:bold;margin:0 0 7px}.sub{font-size:12px;color:var(--muted);line-height:1.9;margin:0 0 15px}
 .notice{border:1px solid #59451b;background:#241d0d;color:#f5d58b;padding:12px;border-radius:12px;font-size:12px;line-height:1.9;margin:12px 0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.game{border:1px solid #20364b;background:#0a111b;border-radius:16px;padding:8px;text-align:center;min-width:0}.game img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:12px;border:1px solid #36506a}.game b{display:block;font-size:11px;margin:8px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .connect{display:block;margin:18px auto 8px;width:116px;height:116px;border-radius:50%;border:2px solid var(--blue);background:radial-gradient(circle,#123c55,#07121c 68%);color:#eafaff;font-size:15px;font-weight:bold;box-shadow:0 0 25px #00bfff30}.connect:disabled{opacity:.55}.status{text-align:center;color:var(--muted);font-size:12px;line-height:1.8}
 .field{display:block;width:100%;margin:9px 0;padding:13px;border:1px solid var(--line);border-radius:12px;background:#070d15;color:#fff;font:inherit}.action{background:#063b55;color:#fff;border:1px solid #087ca6;border-radius:12px;padding:12px 16px;font-weight:bold;width:100%;margin-top:7px}.muted{color:var(--muted);font-size:12px;line-height:1.9}.item{padding:13px;border:1px solid var(--line);border-radius:13px;background:#0b121c;margin:10px 0}
-footer{position:fixed;bottom:0;left:0;right:0;text-align:center;padding:10px;background:#05070cee;border-top:1px solid #182738;color:#71849a;font-size:10px}
+footer{position:fixed;bottom:0;left:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;padding:5px 10px 6px;background:#05070cf2;border-top:1px solid #182738;color:#71849a;font-size:10px;z-index:5}footer img{display:block;width:104px;height:68px;object-fit:contain;object-position:center;filter:drop-shadow(0 0 9px #8b35ff55)}
 @media(max-width:390px){.grid{gap:7px}.game{padding:6px}.game b{font-size:10px}}
 </style></head>
 <body>
@@ -28,10 +28,15 @@ footer{position:fixed;bottom:0;left:0;right:0;text-align:center;padding:10px;bac
 <section id="free" class="panel active">
 <h2 class="heading">سرورهای رایگان</h2><p class="sub">مدیریت و انتخاب سرورهای رایگان پس از اتصال سرویس به API نمایش داده می‌شود.</p>
 <div class="item"><b>وضعیت سرویس</b><p class="muted" id="freeStatus">API هنوز تنظیم نشده است.</p></div>
-<button class="connect" disabled>اتصال</button><div class="status">برای اتصال واقعی، موتور VPN اندروید و سرور API باید پیکربندی شوند.</div>
+<h3 class="heading">اتصال WireGuard</h3>
+<textarea id="wgConfig" class="field" rows="8" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = ...&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = host:port&#10;AllowedIPs = 0.0.0.0/0"></textarea>
+<button class="action" onclick="connectWireGuard()">اتصال با WireGuard</button>
+<button class="action" onclick="disconnectVpn()">قطع اتصال</button>
+<div class="status" id="wgStatus">کانفیگ WireGuard خودت را وارد کن. اتصال پس از تأیید مجوز VPN اندروید آغاز می‌شود.</div>
+<div class="notice">در این نسخه WireGuard از موتور رسمی wireguard-go استفاده می‌کند. مسیرهای ترافیک تابع AllowedIPs کانفیگ هستند؛ مسیردهی انتخابی بازی‌ها فعلاً برای موتور Xray فعال است.</div>
 </section>
 <section id="games" class="panel">
-<h2 class="heading">سرور گیمینگ سایر بازی‌ها</h2><p class="sub">بازی موردنظر را انتخاب کنید. تصاویر با اندازه یکسان در قاب‌های گیمینگ نمایش داده می‌شوند.</p>
+<h2 class="heading">سرور گیمینگ سایر بازی‌ها</h2><p class="sub">سرورها از سه منبع آنلاین دریافت می‌شوند و هر دو ساعت در صورت تغییر منبع به‌روزرسانی خواهند شد.</p>
 <div class="grid" id="gameGrid">
 <div class="game"><img src="images/Delta Force.webp"><b>Delta Force</b></div>
 <div class="game"><img src="images/world-war.jpg"><b>World War</b></div>
@@ -43,7 +48,13 @@ footer{position:fixed;bottom:0;left:0;right:0;text-align:center;padding:10px;bac
 <div class="game"><img src="images/cs2.jpg"><b>CS2</b></div>
 <div class="game"><img src="images/PUBG.jpg"><b>PUBG</b></div>
 </div>
-<button class="connect" disabled>اتصال</button><div class="status">موتور بررسی و اتصال هنوز به پروژه متصل نشده؛ پینگ یا اتصال ساختگی نمایش داده نمی‌شود.</div>
+<h3 class="heading">بازی‌های نصب‌شده</h3>
+<div id="installedApps" class="item muted">در حال دریافت فهرست برنامه‌ها...</div>
+<div class="item"><b>وضعیت منابع</b><p class="muted" id="serverSourceStatus">در انتظار دریافت کانفیگ‌ها...</p><p class="muted">منابع: Sub3 ،Sub1 و Sub11 از مخزن عمومی barry-far/V2ray-Config</p><div id="serverList" class="muted">هنوز سروری دریافت نشده است.</div></div>
+<button class="action" onclick="refreshGameServers()">به‌روزرسانی منابع</button>
+<button class="action" onclick="scanGameServers()">بررسی خودکار سرورها (۳۰تایی) و اتصال</button>
+<button class="action" onclick="disconnectVpn()">قطع اتصال</button>
+<div class="status" id="xrayStatus">ابتدا بازی‌ها را انتخاب کن؛ اپ دسته‌های ۳۰تایی را با تست واقعی HTTPS از داخل پراکسی بررسی می‌کند.</div>
 </section>
 <section id="account" class="panel">
 <h2 class="heading">حساب من</h2><p class="sub">اطلاعات اشتراک پس از راه‌اندازی API حساب کاربری از سرور دریافت خواهد شد.</p>
@@ -55,10 +66,61 @@ footer{position:fixed;bottom:0;left:0;right:0;text-align:center;padding:10px;bac
 <div class="item"><b>وضعیت کانفیگ‌ها</b><p class="muted">هنوز کانفیگی از سرور دریافت نشده است.</p></div>
 <div class="notice">برای امنیت، نام کاربری و رمز عبور مدیر داخل APK قرار داده نشده‌اند. ورود مدیر باید سمت سرور بررسی شود.</div>
 </section>
-</main><footer>NYX-GAME • نسخه اولیه پروژه</footer>
+</main><footer><img src="images/nyx-logo.png" alt="NYX gaming logo"><span>NYX-GAME</span></footer>
 <script>
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));
  document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));
 }));
+function connectWireGuard(){
+ const cfg=document.getElementById('wgConfig').value.trim();
+ if(!cfg){nyxStatus('کانفیگ WireGuard را وارد کن');return;}
+ if(window.NyxAndroid) NyxAndroid.connectWireGuard(cfg);
+}
+function scanGameServers(){
+ const selected=[...document.querySelectorAll('#installedApps input[type=checkbox]:checked')].map(x=>x.value);
+ if(!selected.length){nyxStatus('حداقل یک بازی را انتخاب کن');return;}
+ if(window.NyxAndroid)NyxAndroid.scanGameServers(JSON.stringify(selected));
+}
+function refreshGameServers(){if(window.NyxAndroid)NyxAndroid.refreshGameServers();}
+function renderServers(raw){
+ const host=document.getElementById('serverList');
+ const status=document.getElementById('serverSourceStatus');
+ try{
+  const list=JSON.parse(raw||'[]');
+  status.textContent='تعداد کانفیگ‌های ذخیره‌شده: '+list.length+' • بررسی خودکار هر ۲ ساعت';
+  host.innerHTML='';
+  list.slice(0,12).forEach(item=>{
+   const row=document.createElement('div');row.style.cssText='padding:7px 0;border-bottom:1px solid #20354a';
+   row.textContent=(item.name||item.protocol)+' — '+item.protocol+' — '+item.host+':'+item.port;
+   host.appendChild(row);
+  });
+  if(!list.length)host.textContent='منبع هنوز کانفیگی برنگردانده است.';
+ }catch(e){status.textContent='خطا در نمایش فهرست سرورها';}
+}
+window.nyxServers=renderServers;
+function disconnectVpn(){if(window.NyxAndroid)NyxAndroid.disconnect();}
+function nyxStatus(message){
+ const a=document.getElementById('wgStatus');const b=document.getElementById('xrayStatus');
+ if(a)a.textContent=message;if(b)b.textContent=message;
+}
+window.nyxStatus=nyxStatus;
+function loadInstalledApps(){
+ if(!window.NyxAndroid)return;
+ try{
+  const apps=JSON.parse(NyxAndroid.installedApps());
+  const host=document.getElementById('installedApps');
+  host.innerHTML='';
+  apps.sort((a,b)=>a.name.localeCompare(b.name)).forEach(app=>{
+   const label=document.createElement('label');
+   label.style.cssText='display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px solid #20354a';
+   const cb=document.createElement('input');cb.type='checkbox';cb.value=app.package;
+   const name=document.createElement('span');name.textContent=app.name+'  ('+app.package+')';
+   label.append(cb,name);host.appendChild(label);
+  });
+  if(!apps.length)host.textContent='برنامه قابل اجرا پیدا نشد';
+ }catch(e){document.getElementById('installedApps').textContent='خطا در دریافت برنامه‌ها';}
+}
+document.addEventListener('DOMContentLoaded',()=>{loadInstalledApps();if(window.NyxAndroid){renderServers(NyxAndroid.gameServersJson());}});
+setTimeout(()=>{loadInstalledApps();if(window.NyxAndroid){renderServers(NyxAndroid.gameServersJson());}},500);
 </script></body></html>
