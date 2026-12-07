@@ -1,6 +1,7 @@
 package com.nyxgame.app
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -13,11 +14,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-/** Downloads the three upstream subscriptions, stores source snapshots and only rewrites
- * the merged server list when at least one upstream file has actually changed. */
 object GameServerRepository {
     private const val PREFS = "nyx_game_servers"
     private const val KEY_SERVERS = "servers_json"
@@ -31,16 +29,11 @@ object GameServerRepository {
     data class SyncResult(val changed: Boolean, val serverCount: Int, val updatedSources: Int)
 
     fun schedule(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request = PeriodicWorkRequestBuilder<GameServerRefreshWorker>(2, TimeUnit.HOURS)
-            .setConstraints(constraints)
-            .build()
+            .setConstraints(constraints).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "nyx-game-server-refresh-2h",
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
+            "nyx-game-server-refresh-2h", ExistingPeriodicWorkPolicy.KEEP, request
         )
     }
 
@@ -52,7 +45,6 @@ object GameServerRepository {
         var changed = false
         var updated = 0
         val editor = prefs.edit()
-
         sources.forEachIndexed { index, source ->
             val key = KEY_SOURCE_PREFIX + index
             val oldBody = prefs.getString(key, null)
@@ -63,18 +55,15 @@ object GameServerRepository {
                     changed = true
                     updated++
                 }
-            } catch (_: Exception) {
-                // Keep the last known good snapshot for this source when network/source fails.
-            }
+            } catch (_: Exception) { }
         }
-
         if (changed) {
             editor.apply()
-            val allLines = sources.indices.flatMap { index ->
+            val lines = sources.indices.flatMap { index ->
                 decodeSubscription(prefs.getString(KEY_SOURCE_PREFIX + index, null).orEmpty())
             }
-            val servers = allLines.mapNotNull { parseServer(it) }
-                .distinctBy { it.uri.substringBefore('#').trim() }
+            val servers = lines.mapNotNull { parseServer(it) }
+                .distinctBy { it.optString("uri").substringBefore('#').trim() }
             val array = JSONArray()
             servers.forEach { array.put(it) }
             prefs.edit().putString(KEY_SERVERS, array.toString()).apply()
@@ -109,38 +98,32 @@ object GameServerRepository {
                 if (decoded.contains("://")) content = decoded
             } catch (_: Exception) { }
         }
-        return content.lineSequence().map { it.trim() }
-            .filter { line ->
-                line.startsWith("vless://", true) || line.startsWith("vmess://", true) ||
-                    line.startsWith("trojan://", true) || line.startsWith("ss://", true)
-            }.distinct().toList()
+        return content.lineSequence().map { it.trim() }.filter { line ->
+            line.startsWith("vless://", true) || line.startsWith("vmess://", true) ||
+                line.startsWith("trojan://", true) || line.startsWith("ss://", true)
+        }.distinct().toList()
     }
 
-    private fun parseServer(line: String): JSONObject? {
-        return try {
-            val uri = android.net.Uri.parse(line)
-            val scheme = uri.scheme?.lowercase() ?: return null
-            val host: String
-            val port: Int
-            if (scheme == "vmess") {
-                val payload = line.substringAfter("vmess://").substringBefore('#')
-                val decoded = String(Base64.decode(payload, Base64.DEFAULT), Charsets.UTF_8)
-                val vmess = JSONObject(decoded)
-                host = vmess.optString("add")
-                port = vmess.optString("port").toInt()
-            } else {
-                host = uri.host ?: return null
-                port = uri.port
-            }
-            if (host.isBlank() || port !in 1..65535) return null
-            JSONObject()
-                .put("uri", line)
-                .put("protocol", scheme.uppercase())
-                .put("host", host)
-                .put("port", port)
-                .put("name", uri.fragment?.takeIf { it.isNotBlank() } ?: "$scheme • $host")
-        } catch (_: Exception) { null }
-    }
+    private fun parseServer(line: String): JSONObject? = try {
+        val parsedUri = Uri.parse(line)
+        val scheme = parsedUri.scheme?.lowercase() ?: return null
+        val host: String
+        val port: Int
+        if (scheme == "vmess") {
+            val payload = line.substringAfter("vmess://").substringBefore('#')
+            val decoded = String(Base64.decode(payload, Base64.DEFAULT), Charsets.UTF_8)
+            val vmess = JSONObject(decoded)
+            host = vmess.optString("add")
+            port = vmess.optString("port").toInt()
+        } else {
+            host = parsedUri.host ?: return null
+            port = parsedUri.port
+        }
+        if (host.isBlank() || port !in 1..65535) return null
+        JSONObject().put("uri", line).put("protocol", scheme.uppercase())
+            .put("host", host).put("port", port)
+            .put("name", parsedUri.fragment?.takeIf { it.isNotBlank() } ?: "$scheme • $host")
+    } catch (_: Exception) { null }
 }
 
 class GameServerRefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
