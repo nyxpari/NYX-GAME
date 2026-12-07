@@ -104,26 +104,31 @@ object GameServerRepository {
         }.distinct().toList()
     }
 
-    private fun parseServer(line: String): JSONObject? = try {
-        val parsedUri = Uri.parse(line)
-        val scheme = parsedUri.scheme?.lowercase() ?: return null
-        val host: String
-        val port: Int
-        if (scheme == "vmess") {
-            val payload = line.substringAfter("vmess://").substringBefore('#')
-            val decoded = String(Base64.decode(payload, Base64.DEFAULT), Charsets.UTF_8)
-            val vmess = JSONObject(decoded)
-            host = vmess.optString("add")
-            port = vmess.optString("port").toInt()
-        } else {
-            host = parsedUri.host ?: return null
-            port = parsedUri.port
+    // Block body is required because the parser uses early returns for invalid entries.
+    private fun parseServer(line: String): JSONObject? {
+        return try {
+            val parsedUri = Uri.parse(line)
+            val scheme = parsedUri.scheme?.lowercase() ?: return null
+            val host: String
+            val port: Int
+            if (scheme == "vmess") {
+                val payload = line.substringAfter("vmess://").substringBefore('#')
+                val decoded = String(Base64.decode(payload, Base64.DEFAULT), Charsets.UTF_8)
+                val vmess = JSONObject(decoded)
+                host = vmess.optString("add")
+                port = vmess.optString("port").toInt()
+            } else {
+                host = parsedUri.host ?: return null
+                port = parsedUri.port
+            }
+            if (host.isBlank() || port !in 1..65535) return null
+            JSONObject().put("uri", line).put("protocol", scheme.uppercase())
+                .put("host", host).put("port", port)
+                .put("name", parsedUri.fragment?.takeIf { it.isNotBlank() } ?: "$scheme • $host")
+        } catch (_: Exception) {
+            null
         }
-        if (host.isBlank() || port !in 1..65535) return null
-        JSONObject().put("uri", line).put("protocol", scheme.uppercase())
-            .put("host", host).put("port", port)
-            .put("name", parsedUri.fragment?.takeIf { it.isNotBlank() } ?: "$scheme • $host")
-    } catch (_: Exception) { null }
+    }
 }
 
 class GameServerRefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
