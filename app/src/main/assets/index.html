@@ -10,8 +10,8 @@ section{display:none}section.on{display:block}
 #power{width:160px;height:160px;border-radius:50%;border:5px solid #8b5cff;font-size:22px;font-weight:bold;margin:22px auto 10px;display:block}
 #power[data-s=busy]{border-color:#ffbf47}#power[data-s=on]{border-color:#2ee59d;box-shadow:0 0 34px #2ee59d66}
 #msg,.muted{color:#9aa6c8;font-size:13px;min-height:20px}h2{font-size:16px;margin:24px 0 10px}
-#games{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:11px;overflow-wrap:anywhere}#games img{width:58px;height:58px;display:block;margin:0 auto 6px}
-.speed{display:flex;margin:12px 0}.speed div{flex:1;font-size:12px;color:#9aa6c8}.speed b{display:block;font-size:22px;color:#eef2ff;direction:ltr}
+#games{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:11px;overflow-wrap:anywhere}#games img{width:58px;height:58px;object-fit:contain;display:block;margin:0 auto 6px;border-radius:12px}
+.cod-card{background:#111a31;border:1px solid #29385f;border-radius:14px;padding:13px;margin:12px 0;text-align:right}.cod-card button{margin-top:10px;width:100%}.cod-state{font-size:13px;margin:8px 0;color:#9aa6c8}.cod-state.ok{color:#2ee59d}.cod-state.bad{color:#ff687d}.speed{display:flex;margin:12px 0}.speed div{flex:1;font-size:12px;color:#9aa6c8}.speed b{display:block;font-size:22px;color:#eef2ff;direction:ltr}
 </style></head><body><main>
 <h1>NYX-GAME</h1>
 <nav><button class="on" data-tab="play">سرور گیمینگ</button><button data-tab="account">حساب من</button><button data-tab="cod">کانفیگ کالاف دیوتی</button></nav>
@@ -23,13 +23,14 @@ section{display:none}section.on{display:block}
 <button id="test">شروع تست سرعت</button>
 </section>
 <section id="account"><h2>حساب من</h2><p class="muted">وضعیت اشتراک: —</p><p class="muted">اعتبار اشتراک: —</p></section>
-<section id="cod"><h2>کانفیگ کالاف دیوتی موبایل</h2><p class="muted">هنوز کانفیگی موجود نیست.</p></section>
+<section id="cod"><h2>کانفیگ DNS کالاف دیوتی</h2><p class="muted">DNS از فایل WireGuard خوانده و جداگانه تست می‌شود.</p><div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div><button id="cod-refresh">بارگذاری مجدد</button></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), A=window.NyxAndroid;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.tab));
+  if(b.dataset.tab==='cod' && A) A.codConfigs();
 });
 function nyxState(s){
   const t={off:['اتصال',''],busy:['لغو','در حال اتصال…'],on:['قطع','متصل شد'],
@@ -43,12 +44,32 @@ function nyxSpeed(r){
   if(r.error)return;
   $('ping').textContent=r.ping;$('down').textContent=r.down.toFixed(1);$('up').textContent=r.up.toFixed(1);
 }
+function nyxCodConfigs(raw){
+  const list=JSON.parse(raw); const root=$('cod-list'); root.innerHTML='';
+  if(!list.length){root.textContent='کانفیگی در فایل cod-configs.json ثبت نشده است.';return;}
+  list.forEach((item,index)=>{
+    const card=document.createElement('div');card.className='cod-card';
+    const title=document.createElement('b');title.textContent=item.name||('کانفیگ '+(index+1));
+    const state=document.createElement('div');state.className='cod-state';state.id='cod-state-'+index;state.textContent='تست نشده';
+    const btn=document.createElement('button');btn.textContent='تست DNS';btn.onclick=()=>{state.className='cod-state';state.textContent='در حال تست DNS…';btn.disabled=true;A.testCodDns(index);};
+    card.append(title,state,btn);root.append(card);
+  });
+}
+function nyxCodLoadError(message){$('cod-list').textContent='خطا در دریافت کانفیگ: '+message;}
+function nyxCodResult(index,result){
+  const state=$('cod-state-'+index),btn=state&&state.parentElement.querySelector('button');if(!state)return;
+  if(btn)btn.disabled=false;
+  if(result.ok){state.className='cod-state ok';state.textContent='وصل · DNS '+result.dns+' · '+result.ping+' ms';}
+  else{state.className='cod-state bad';state.textContent='قطع · '+result.error;}
+}
 $('power').onclick=()=>A&&A.toggle();
 $('test').onclick=()=>{if(!A)return;$('test').disabled=true;$('test').textContent='در حال تست…';A.speedTest();};
+$('cod-refresh').onclick=()=>A&&A.codConfigs();
 if(A){
   const list=JSON.parse(A.installedGames());
   list.forEach(g=>{const d=document.createElement('div'),i=new Image();i.src='data:image/png;base64,'+g.icon;i.alt='';d.append(i,g.name);$('games').append(d);});
   if(!list.length)$('games').textContent='بازی‌ای پیدا نشد';
   A.ready();
+  A.codConfigs();
 }
 </script></body></html>
