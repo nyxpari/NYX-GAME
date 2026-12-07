@@ -7,34 +7,88 @@ main{max-width:520px;margin:auto;padding:18px 16px 30px}h1{font-size:26px;letter
 button{font:inherit;color:inherit;border:1px solid #2b3560;background:#121830;border-radius:12px;padding:11px 14px}
 nav{display:flex;gap:6px;margin:14px 0}nav button{flex:1;font-size:12px}nav .on{border-color:#8b5cff;background:#251b4d}
 section{display:none}section.on{display:block}
-#power{width:160px;height:160px;border-radius:50%;border:5px solid #8b5cff;font-size:22px;font-weight:bold;margin:22px auto 10px;display:block}
-#power[data-s=busy]{border-color:#ffbf47}#power[data-s=on]{border-color:#2ee59d;box-shadow:0 0 34px #2ee59d66}
+/* idle = dim; the ring is lit (green) only while a real tunnel is connected */
+#power{width:160px;height:160px;border-radius:50%;border:5px solid #3a4372;color:#9aa6c8;font-size:22px;font-weight:bold;margin:22px auto 10px;display:block;transition:border-color .2s,box-shadow .2s}
+#power[data-s=busy]{border-color:#ffbf47;color:#eef2ff}#power[data-s=on]{border-color:#2ee59d;color:#eef2ff;box-shadow:0 0 34px #2ee59d66}
 #msg,.muted{color:#9aa6c8;font-size:13px;min-height:20px}h2{font-size:16px;margin:24px 0 10px}
-#games{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:11px;overflow-wrap:anywhere}#games img{width:58px;height:58px;object-fit:contain;display:block;margin:0 auto 6px;border-radius:12px}
+#games{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;font-size:11px;overflow-wrap:anywhere}
+.g{position:relative;opacity:.42;transition:opacity .2s}.g.in{opacity:1}
+.g img,.g .ph{width:72px;height:72px;object-fit:cover;display:block;margin:0 auto 6px;border-radius:16px;background:#121830}
+.g .ph{line-height:72px;font-size:26px;color:#8b5cff}
+.g.in::after{content:"";position:absolute;top:-3px;right:calc(50% - 40px);width:12px;height:12px;border-radius:50%;background:#2ee59d;border:2px solid #080b18}
 .cod-card{background:#111a31;border:1px solid #29385f;border-radius:14px;padding:13px;margin:12px 0;text-align:right}.cod-actions{display:flex;gap:8px;margin-top:12px}.cod-actions button{flex:1;margin:0}.cod-actions .disconnect{background:#26324b;color:#dbe4ff;border:1px solid #465574}.cod-actions button:disabled{opacity:.55}.cod-state{font-size:13px;margin:8px 0;color:#9aa6c8}.cod-state.ok{color:#2ee59d}.cod-state.bad{color:#ff687d}
 </style></head><body><main>
 <h1>NYX-GAME</h1>
 <nav><button class="on" data-tab="play">سرور گیمینگ</button><button data-tab="account">حساب من</button><button data-tab="cod">کانفیگ کالاف دیوتی</button></nav>
 <section id="play" class="on">
-<button id="power">اتصال</button><div id="msg" aria-live="polite"></div>
-<h2>بازی‌های نصب‌شده</h2><div id="games"></div>
+<button id="power" data-s="off">اتصال</button><div id="msg" aria-live="polite"></div>
+<h2>بازی‌ها</h2><p class="muted">بازی‌های نصب‌شده نقطهٔ سبز دارند و با اتصال از سرور گیمینگ استفاده می‌کنند.</p><div id="games"></div>
 </section>
 <section id="account"><h2>حساب من</h2><p class="muted">وضعیت اشتراک: —</p><p class="muted">اعتبار اشتراک: —</p></section>
-<section id="cod"><h2>کانفیگ DNS کالاف دیوتی</h2><p class="muted">DNS از فایل WireGuard خوانده و جداگانه تست می‌شود.</p><div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div><button id="cod-refresh">بارگذاری مجدد</button></section>
+<section id="cod"><h2>کانفیگ DNS کالاف دیوتی</h2><p class="muted">با زدن «اتصال»، فقط کالاف دیوتی از کانفیگ انتخابی استفاده می‌کند.</p><div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div><button id="cod-refresh">بارگذاری مجدد</button></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), A=window.NyxAndroid;
+// Pictures live in assets/images. "id" must match GameCatalog.kt.
+const CATALOG=[
+  {id:'pubg',name:'PUBG Mobile',img:'PUBG.jpg'},
+  {id:'freefire',name:'Free Fire',img:'freefire.jpg'},
+  {id:'deltaforce',name:'Delta Force',img:'Delta Force.webp'},
+  {id:'mlbb',name:'Mobile Legends',img:'mobile-legend.jpg'},
+  {id:'fortnite',name:'Fortnite',img:'fortnite.jpg'},
+  {id:'efootball',name:'eFootball',img:'e-football.jpg'},
+  {id:'cs2',name:'Counter-Strike 2',img:'cs2.jpg'},
+  {id:'dota2',name:'Dota 2',img:'dota2.jpg'},
+  {id:'ww2',name:'World War 2',img:'world-war.jpg'}
+];
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.tab));
   if(b.dataset.tab==='cod' && A) A.codConfigs();
 });
-function nyxState(s){
+
+/* ---------- first page: game pictures ---------- */
+function tile(name,inst,node){
+  const d=document.createElement('div');d.className='g'+(inst?' in':'');
+  d.append(node,name);return d;
+}
+function pic(src,name){
+  const i=new Image();i.alt='';i.src=src;
+  i.onerror=()=>{const p=document.createElement('div');p.className='ph';p.textContent=name.charAt(0);i.replaceWith(p);};
+  return i;
+}
+function renderGames(installed,others){
+  const root=$('games');root.innerHTML='';
+  const have=new Set(installed||[]);
+  const mine=CATALOG.filter(c=>have.has(c.id)), rest=CATALOG.filter(c=>!have.has(c.id));
+  mine.forEach(c=>root.append(tile(c.name,true,pic('images/'+encodeURI(c.img),c.name))));
+  (others||[]).forEach(o=>root.append(tile(o.name,true,pic('data:image/png;base64,'+o.icon,o.name))));
+  rest.forEach(c=>root.append(tile(c.name,false,pic('images/'+encodeURI(c.img),c.name))));
+}
+renderGames([],[]);   // pictures are visible at once, even before Android answers
+
+/* ---------- connect button ---------- */
+function nyxState(s,detail){
   const t={off:['اتصال',''],busy:['لغو','در حال اتصال…'],on:['قطع','متصل شد'],
     fail:['اتصال','اتصال برقرار نشد؛ دوباره امتحان کنید'],nogame:['اتصال','هیچ بازی نصب‌شده‌ای پیدا نشد'],
-    denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید']}[s];
-  $('power').textContent=t[0];$('msg').textContent=t[1];$('power').dataset.s=s;
+    noservers:['اتصال','لیست سرورها دریافت نشد؛ اینترنت را بررسی کنید'],
+    denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید']}[s]||['اتصال',''];
+  $('power').textContent=t[0];$('msg').textContent=t[1]+(detail?' ('+detail+')':'');$('power').dataset.s=s;
 }
+function nyxProgress(text){if($('power').dataset.s==='busy')$('msg').textContent=text;}
+$('power').onclick=()=>A&&A.toggle();
+
+/* ---------- Call of Duty configs ---------- */
+function codParts(index){
+  const state=$('cod-state-'+index);if(!state)return null;
+  const b=state.parentElement.querySelector('.cod-actions');
+  return {state,connect:b.children[0],disconnect:b.children[1]};
+}
+function codOff(index,text){
+  const p=codParts(index);if(!p)return;
+  p.state.className='cod-state bad';p.state.textContent=text||'قطع';p.connect.disabled=false;p.disconnect.disabled=true;
+}
+function nyxCodReset(){document.querySelectorAll('.cod-state').forEach(s=>codOff(s.id.replace('cod-state-','')));}
 function nyxCodConfigs(raw){
   const list=JSON.parse(raw); const root=$('cod-list'); root.innerHTML='';
   if(!list.length){root.textContent='کانفیگی در فایل cod-configs.json ثبت نشده است.';return;}
@@ -45,28 +99,32 @@ function nyxCodConfigs(raw){
     const actions=document.createElement('div');actions.className='cod-actions';
     const connect=document.createElement('button');connect.textContent='اتصال';
     const disconnect=document.createElement('button');disconnect.textContent='قطع';disconnect.className='disconnect';disconnect.disabled=true;
-    connect.onclick=()=>{state.className='cod-state';state.textContent='در حال بررسی DNS…';connect.disabled=true;disconnect.disabled=true;A.testCodDns(index);};
-    disconnect.onclick=()=>{state.className='cod-state bad';state.textContent='قطع';connect.disabled=false;disconnect.disabled=true;};
+    connect.onclick=()=>{
+      if(!A)return;
+      nyxCodReset();
+      state.className='cod-state';state.textContent='در حال اتصال…';connect.disabled=true;disconnect.disabled=true;
+      A.connectCod(index);
+    };
+    disconnect.onclick=()=>{ if(A)A.disconnectCod(); codOff(index); };
     actions.append(connect,disconnect);card.append(title,state,actions);root.append(card);
   });
+  if(A){
+    try{const raw=A.codActive();if(raw){const a=JSON.parse(raw);nyxCodResult(a.index,{ok:true,mode:a.mode,ping:a.ping});}}catch(e){}
+  }
 }
 function nyxCodLoadError(message){$('cod-list').textContent='خطا در دریافت کانفیگ: '+message;}
 function nyxCodResult(index,result){
-  const state=$('cod-state-'+index);if(!state)return;
-  const actions=state.parentElement.querySelector('.cod-actions');
-  const connect=actions.children[0],disconnect=actions.children[1];
-  connect.disabled=false;disconnect.disabled=true;
+  const p=codParts(index);if(!p)return;
   if(result.ok){
-    state.className='cod-state ok';state.textContent='وصل · DNS پاسخگو · '+result.ping+' ms';
-    connect.disabled=true;disconnect.disabled=false;
-  }else{state.className='cod-state bad';state.textContent='قطع · '+result.error;}
+    p.state.className='cod-state ok';
+    p.state.textContent='وصل شد · '+(result.mode==='wireguard'?'WireGuard':'DNS')+(result.ping>0?' · '+result.ping+' ms':'');
+    p.connect.disabled=true;p.disconnect.disabled=false;
+  }else codOff(index,'قطع · '+result.error);
 }
-$('power').onclick=()=>A&&A.toggle();
 $('cod-refresh').onclick=()=>A&&A.codConfigs();
+
 if(A){
-  const list=JSON.parse(A.installedGames());
-  list.forEach(g=>{const d=document.createElement('div'),i=new Image();i.src='data:image/png;base64,'+g.icon;i.alt='';d.append(i,g.name);$('games').append(d);});
-  if(!list.length)$('games').textContent='بازی‌ای پیدا نشد';
+  try{const g=JSON.parse(A.installedGames());renderGames(g.installed,g.others);}catch(e){}
   A.ready();
   A.codConfigs();
 }
