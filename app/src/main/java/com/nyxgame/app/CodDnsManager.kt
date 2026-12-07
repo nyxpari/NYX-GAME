@@ -1,8 +1,10 @@
 package com.nyxgame.app
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -13,15 +15,35 @@ import java.util.concurrent.TimeUnit
 object CodDnsManager {
     private const val CONFIG_URL = "https://raw.githubusercontent.com/nyxpari/NYX-GAME/main/cod-configs.json"
 
-    fun load(): JSONArray {
+    /** GitHub first; if it is unreachable the last downloaded copy, then the copy bundled in the APK. */
+    fun load(context: Context): JSONArray {
+        val cache = File(context.filesDir, "cod-configs.cache.json")
+        try {
+            val body = download()
+            val array = JSONArray(body)
+            try { cache.writeText(body) } catch (_: Exception) { }
+            return array
+        } catch (_: Exception) { }
+        try { if (cache.exists()) return JSONArray(cache.readText()) } catch (_: Exception) { }
+        return JSONArray(context.assets.open("cod-configs.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
+    }
+
+    private fun download(): String {
         val connection = java.net.URL(CONFIG_URL).openConnection() as java.net.HttpURLConnection
         connection.connectTimeout = 8000
         connection.readTimeout = 8000
         connection.setRequestProperty("Cache-Control", "no-cache")
         try {
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return JSONArray(body)
+            if (connection.responseCode !in 200..299) throw IllegalStateException("HTTP ${connection.responseCode}")
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally { connection.disconnect() }
+    }
+
+    /** A complete wg-quick config (with [Peer] and Endpoint) gets a real WireGuard tunnel; otherwise DNS only. */
+    fun wireGuardConfig(item: JSONObject): String? {
+        val config = item.optString("config", "")
+        val hasEndpoint = Regex("^\\s*Endpoint\\s*=", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)).containsMatchIn(config)
+        return if (config.contains("[Peer]", true) && hasEndpoint) config else null
     }
 
     /** Accepts a DNS field or extracts DNS= from a wg-quick [Interface] section. */

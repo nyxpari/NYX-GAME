@@ -1,6 +1,7 @@
 package com.nyxgame.app
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val job = AtomicInteger()
     @Volatile private var state = "off"
+    @Volatile private var pendingCod = -1
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,19 +40,25 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
+        /** Which pictures of the catalog are installed, plus other installed games (and Speedtest) with their own icon. */
         @JavascriptInterface fun installedGames(): String {
-            val out = JSONArray()
-            games().forEach { app ->
-                val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                val icon = app.loadIcon(packageManager)
-                icon.setBounds(0, 0, 96, 96)
-                icon.draw(Canvas(bitmap))
-                val png = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
-                out.put(JSONObject().put("name", app.loadLabel(packageManager).toString())
-                    .put("icon", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)))
+            val apps = launcherApps()
+            val labels = apps.associate { it.packageName to it.loadLabel(packageManager).toString() }
+            fun label(app: ApplicationInfo) = labels[app.packageName].orEmpty()
+            fun inCatalog(app: ApplicationInfo) = GameCatalog.entries.any { GameCatalog.matches(it, app.packageName, label(app)) }
+
+            val installed = JSONArray()
+            GameCatalog.entries.forEach { entry ->
+                if (apps.any { GameCatalog.matches(entry, it.packageName, label(it)) }) installed.put(entry.id)
             }
-            return out.toString()
+            val others = JSONArray()
+            apps.filter { isGame(it, label(it)) && !inCatalog(it) }
+                .sortedBy { if (GameCatalog.isSpeedtest(it.packageName)) 0 else 1 }
+                .forEach { app ->
+                    others.put(JSONObject().put("name", label(app)).put("icon", iconBase64(app))
+                        .put("speedtest", GameCatalog.isSpeedtest(app.packageName)))
+                }
+            return JSONObject().put("installed", installed).put("others", others).toString()
         }
 
         @JavascriptInterface fun toggle() {
@@ -63,10 +71,20 @@ class MainActivity : Activity() {
             }
         }
 
-        // Restores the button state when the app is reopened while the tunnel is still running.
+        /**
+         * Called when the page has loaded. The button may only be lit when OUR tunnel really runs:
+         * the :xray service must be alive and the private SOCKS port must answer end to end.
+         */
         @JavascriptInterface fun ready() {
             Thread {
-                if (state == "off" && GameServerProbe.awaitAndVerify(this@MainActivity, 1000)) state = "on"
+                if (state == "off" && xrayServiceRunning()) {
+                    if (GameServerProbe.awaitAndVerify(this@MainActivity, 2500)) {
+                        state = "on"
+                        startWatchdog()
+                    } else {
+                        XrayVpnService.stop(this@MainActivity)
+                    }
+                }
                 show(state)
             }.start()
         }
@@ -74,7 +92,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun codConfigs() {
             Thread {
                 try {
-                    val configs = CodDnsManager.load()
+                    val configs = CodDnsManager.load(this@MainActivity)
                     js("nyxCodConfigs(${JSONObject.quote(configs.toString())})")
                 } catch (e: Exception) {
                     js("nyxCodLoadError(${JSONObject.quote(e.message ?: "دریافت کانفیگ ناموفق بود")})")
@@ -82,81 +100,172 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        @JavascriptInterface fun testCodDns(index: Int) {
+        @JavascriptInterface fun connectCod(index: Int) {
+            runOnUiThread {
+                val permission = VpnService.prepare(this@MainActivity)
+                if (permission != null) {
+                    pendingCod = index
+                    startActivityForResult(permission, REQ_VPN_COD)
+                } else startCod(index)
+            }
+        }
+
+        @JavascriptInterface fun disconnectCod() {
             Thread {
-                try {
-                    val configs = CodDnsManager.load()
-                    if (index < 0 || index >= configs.length()) throw IllegalArgumentException("کانفیگ پیدا نشد")
-                    val item = configs.getJSONObject(index)
-                    val servers = CodDnsManager.dnsServers(item)
-                    if (servers.isEmpty()) throw IllegalArgumentException("DNS در کانفیگ وجود ندارد")
-                    var lastError: Exception? = null
-                    for (server in servers) {
-                        try {
-                            val ping = CodDnsManager.testDns(server)
-                            val result = JSONObject().put("ok", true).put("dns", server).put("ping", ping)
-                            js("nyxCodResult($index,${result})")
-                            return@Thread
-                        } catch (e: Exception) { lastError = e }
-                    }
-                    throw lastError ?: IllegalStateException("DNS پاسخگو نیست")
-                } catch (e: Exception) {
-                    val result = JSONObject().put("ok", false).put("error", e.message ?: "تست ناموفق بود")
-                    js("nyxCodResult($index,${result})")
-                }
+                stopCod(false)
+                js("nyxCodReset()")
             }.start()
+        }
+
+        /** Index/mode of the connected COD config, or "" — used to restore the cards after reopening the app. */
+        @JavascriptInterface fun codActive(): String {
+            val alive = when (CodSession.mode) {
+                "dns" -> CodDnsVpnService.running
+                "wireguard" -> WireGuardEngine.isUp()
+                else -> false
+            }
+            if (CodSession.index < 0 || !alive) return ""
+            return JSONObject().put("index", CodSession.index).put("mode", CodSession.mode).put("ping", CodSession.ping).toString()
         }
     }
 
-    private fun games(): List<ApplicationInfo> {
+    // ---------------------------------------------------------------- installed apps
+
+    private fun launcherApps(): List<ApplicationInfo> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val known = listOf("com.tencent.ig", "com.pubg.", "com.activision.callofduty", "com.dts.freefire",
-            "com.mobile.legends", "com.epicgames.fortnite", "jp.konami.pesam", "com.supercell.",
-            "com.garena.game", "com.proxima.dfm", "com.roblox.client", "com.miHoYo.")
         @Suppress("DEPRECATION")
         return packageManager.queryIntentActivities(intent, 0)
             .map { it.activityInfo.applicationInfo }
             .distinctBy { it.packageName }
-            .filter { app ->
-                app.packageName != packageName && (
-                    (Build.VERSION.SDK_INT >= 26 && app.category == ApplicationInfo.CATEGORY_GAME) ||
-                    app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
-                    known.any { app.packageName.startsWith(it) })
-            }
+            .filter { it.packageName != packageName }
     }
+
+    private fun isGame(app: ApplicationInfo, label: String): Boolean {
+        val pkg = app.packageName
+        val categoryGame = Build.VERSION.SDK_INT >= 26 && app.category == ApplicationInfo.CATEGORY_GAME
+        @Suppress("DEPRECATION")
+        val flagGame = (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        return categoryGame || flagGame || KNOWN_GAMES.any { pkg.startsWith(it) } ||
+            GameCatalog.entries.any { GameCatalog.matches(it, pkg, label) } || GameCatalog.isSpeedtest(pkg)
+    }
+
+    /** Games for the tunnel; Speedtest is included so a speed test shows the speed through the VPN. */
+    private fun games(): List<ApplicationInfo> =
+        launcherApps().filter { isGame(it, it.loadLabel(packageManager).toString()) }
+
+    private fun codPackages(): List<String> = launcherApps().map { it.packageName }.filter { GameCatalog.isCod(it) }
+
+    private fun iconBase64(app: ApplicationInfo): String {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val icon = app.loadIcon(packageManager)
+        icon.setBounds(0, 0, 96, 96)
+        icon.draw(Canvas(bitmap))
+        val png = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
+        return Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)
+    }
+
+    // ---------------------------------------------------------------- tunnel state
+
+    @Suppress("DEPRECATION")
+    private fun xrayServiceRunning(): Boolean = try {
+        // From API 26 this only lists the app's own services, which is exactly what we need.
+        getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
+            .any { it.service.className == XrayVpnService::class.java.name }
+    } catch (_: Exception) { false }
+
+    /** If Android or another VPN app kills the tunnel, the button must go back to "off". */
+    private fun startWatchdog() {
+        val id = job.get()
+        Thread {
+            while (id == job.get() && state == "on") {
+                try { Thread.sleep(4000) } catch (_: InterruptedException) { return@Thread }
+                if (id != job.get() || state != "on") return@Thread
+                if (!xrayServiceRunning()) { show("off"); return@Thread }
+            }
+        }.start()
+    }
+
+    // ---------------------------------------------------------------- gaming server
 
     private fun connect() {
         val id = job.incrementAndGet()
         show("busy")
         Thread {
             try {
-                val packages = ArrayList(games().map { it.packageName })
-                if (packages.isEmpty()) { show("nogame"); return@Thread }
+                stopCod(true)
+                val apps = games()
+                if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { show("nogame"); return@Thread }
+                val packages = ArrayList(apps.map { it.packageName })
+
+                progress(id, "در حال دریافت لیست سرورها…")
                 try { GameServerRepository.sync(this) } catch (_: Exception) { }
-                for (server in fastest(JSONArray(GameServerRepository.cachedJson(this)))) {
+                val cached = try { JSONArray(GameServerRepository.cachedJson(this)) } catch (_: Exception) { JSONArray() }
+                if (cached.length() == 0) { if (id == job.get()) show("noservers"); return@Thread }
+
+                progress(id, "در حال پیدا کردن سریع‌ترین سرور…")
+                val candidates = ArrayList<String>()
+                GameServerRepository.lastOk(this)?.let { candidates.add(it) }
+                fastest(cached).forEach { server ->
+                    val uri = server.getString("uri")
+                    if (uri !in candidates) candidates.add(uri)
+                }
+                if (id != job.get()) return@Thread
+                val attempts = candidates.take(MAX_ATTEMPTS)
+                if (attempts.isEmpty()) { show("fail", "هیچ سروری پاسخ نداد"); return@Thread }
+
+                val deadline = System.currentTimeMillis() + 110_000
+                var lastError = ""
+                for ((position, uri) in attempts.withIndex()) {
+                    if (id != job.get()) return@Thread
+                    if (System.currentTimeMillis() > deadline) break
+                    progress(id, "تست سرور ${position + 1} از ${attempts.size}…")
                     try {
-                        val config = V2RayUriParser.toXrayJson(server.getString("uri"))
+                        val config = V2RayUriParser.toXrayJson(uri)
+                        XrayStatus.clear(this)
                         synchronized(job) {
                             if (id != job.get()) return@Thread
                             XrayVpnService.start(this, config, packages)
                         }
-                        Thread.sleep(400)
-                        val works = GameServerProbe.awaitAndVerify(this, 6000)
-                        if (id != job.get()) return@Thread
-                        if (works) { show("on"); return@Thread }
-                    } catch (_: Exception) { }
+                        if (waitForTunnel(id)) {
+                            GameServerRepository.saveLastOk(this, uri)
+                            if (id == job.get()) { show("on"); startWatchdog() }
+                            return@Thread
+                        }
+                        XrayStatus.read(this).takeIf { it.startsWith("error") }?.let { lastError = it.removePrefix("error:").trim() }
+                    } catch (e: Exception) { lastError = e.message ?: "" }
+                    if (id != job.get()) return@Thread
                     synchronized(job) { if (id == job.get()) XrayVpnService.stop(this) }
                     Thread.sleep(500)
                 }
-                if (id == job.get()) show("fail")
-            } catch (_: Exception) { if (id == job.get()) show("fail") }
+                if (id == job.get()) {
+                    synchronized(job) { XrayVpnService.stop(this) }
+                    show("fail", lastError.take(90))
+                }
+            } catch (e: Exception) {
+                if (id == job.get()) show("fail", (e.message ?: "").take(90))
+            }
         }.start()
+    }
+
+    /** True when the SOCKS probe works through the tunnel; false as soon as Xray reports an error or died. */
+    private fun waitForTunnel(id: Int): Boolean {
+        val start = System.currentTimeMillis()
+        Thread.sleep(500)
+        while (System.currentTimeMillis() - start < 9000) {
+            if (id != job.get()) return false
+            if (GameServerProbe.verifyOnce()) return true
+            if (XrayStatus.read(this).startsWith("error")) return false
+            if (System.currentTimeMillis() - start > 3500 && !xrayServiceRunning()) return false
+            Thread.sleep(400)
+        }
+        return false
     }
 
     /** Parallel TCP check so that dead servers are skipped before the slow tunnel test. */
     private fun fastest(all: JSONArray): List<JSONObject> {
-        val candidates = (0 until all.length()).map { all.getJSONObject(it) }.shuffled().take(150)
-        val pool = Executors.newFixedThreadPool(30)
+        val candidates = (0 until all.length()).map { all.getJSONObject(it) }.shuffled().take(240)
+        val pool = Executors.newFixedThreadPool(40)
         try {
             val tasks = candidates.map { server ->
                 Callable {
@@ -167,7 +276,7 @@ class MainActivity : Activity() {
             }
             return pool.invokeAll(tasks, 12, TimeUnit.SECONDS)
                 .mapNotNull { future -> try { future.get() } catch (_: Exception) { null } }
-                .sortedBy { it.first }.take(25).map { it.second }
+                .sortedBy { it.first }.take(MAX_ATTEMPTS).map { it.second }
         } finally { pool.shutdownNow() }
     }
 
@@ -179,9 +288,77 @@ class MainActivity : Activity() {
         show("off")
     }
 
-    private fun show(value: String) {
+    // ---------------------------------------------------------------- Call of Duty config
+
+    /** Android allows one VPN at a time, so starting COD first stops the gaming-server tunnel. */
+    private fun startCod(index: Int) {
+        Thread {
+            try {
+                val configs = CodDnsManager.load(this)
+                if (index < 0 || index >= configs.length()) throw IllegalArgumentException("کانفیگ پیدا نشد")
+                val item = configs.getJSONObject(index)
+                val packages = codPackages()
+                if (packages.isEmpty()) throw IllegalStateException("کالاف دیوتی روی این گوشی نصب نیست")
+
+                val wireGuard = CodDnsManager.wireGuardConfig(item)
+                var ping = 0L
+                val working = ArrayList<String>()
+                if (wireGuard == null) {
+                    val servers = CodDnsManager.dnsServers(item).filter { IPV4.matches(it) }
+                    if (servers.isEmpty()) throw IllegalArgumentException("در کانفیگ، DNS از نوع IPv4 وجود ندارد")
+                    var lastError: Exception? = null
+                    var best = Long.MAX_VALUE
+                    for (server in servers) {
+                        try {
+                            val time = CodDnsManager.testDns(server)
+                            working.add(server)
+                            if (time < best) best = time
+                        } catch (e: Exception) { lastError = e }
+                    }
+                    if (working.isEmpty()) throw lastError ?: IllegalStateException("DNS پاسخگو نیست")
+                    ping = best
+                }
+
+                job.incrementAndGet()
+                if (xrayServiceRunning()) XrayVpnService.stop(this)
+                show("off")
+                stopCod(false)
+                Thread.sleep(300)
+
+                if (wireGuard != null) {
+                    WireGuardEngine.connect(applicationContext, wireGuard, packages)
+                    CodSession.set(index, "wireguard", 0)
+                } else {
+                    CodDnsVpnService.start(this, working, packages)
+                    if (!CodDnsVpnService.awaitRunning(5000)) throw IllegalStateException("ساخت VPN ناموفق بود")
+                    CodSession.set(index, "dns", ping)
+                }
+                val result = JSONObject().put("ok", true).put("mode", CodSession.mode).put("ping", CodSession.ping)
+                js("nyxCodResult($index,$result)")
+            } catch (e: Exception) {
+                val result = JSONObject().put("ok", false).put("error", e.message ?: "اتصال ناموفق بود")
+                js("nyxCodResult($index,$result)")
+            }
+        }.start()
+    }
+
+    /** Background thread only (WireGuard's setState blocks). */
+    private fun stopCod(notifyUi: Boolean) {
+        try { CodDnsVpnService.stop(this) } catch (_: Exception) { }
+        try { if (WireGuardEngine.isUp()) WireGuardEngine.disconnect(applicationContext) } catch (_: Exception) { }
+        CodSession.clear()
+        if (notifyUi) js("nyxCodReset()")
+    }
+
+    // ---------------------------------------------------------------- UI plumbing
+
+    private fun progress(id: Int, text: String) {
+        if (id == job.get()) js("nyxProgress(${JSONObject.quote(text)})")
+    }
+
+    private fun show(value: String, detail: String = "") {
         state = value
-        js("nyxState('$value')")
+        js("nyxState('$value',${JSONObject.quote(detail)})")
     }
 
     private fun js(code: String) {
@@ -191,8 +368,27 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_VPN) { if (resultCode == RESULT_OK) connect() else show("denied") }
+        when (requestCode) {
+            REQ_VPN -> if (resultCode == RESULT_OK) connect() else show("denied")
+            REQ_VPN_COD -> {
+                val index = pendingCod
+                pendingCod = -1
+                if (index < 0) return
+                if (resultCode == RESULT_OK) startCod(index)
+                else js("nyxCodResult($index,${JSONObject().put("ok", false).put("error", "مجوز VPN تأیید نشد")})")
+            }
+        }
     }
 
-    companion object { private const val REQ_VPN = 701 }
+    companion object {
+        private const val REQ_VPN = 701
+        private const val REQ_VPN_COD = 702
+        private const val MAX_ATTEMPTS = 20
+        private val IPV4 = Regex("^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$")
+        private val KNOWN_GAMES = listOf(
+            "com.tencent.ig", "com.pubg.", "com.activision.callofduty", "com.dts.freefire",
+            "com.mobile.legends", "com.epicgames.fortnite", "jp.konami.pesam", "com.supercell.",
+            "com.garena.game", "com.proxima.dfm", "com.roblox.client", "com.miHoYo."
+        )
+    }
 }

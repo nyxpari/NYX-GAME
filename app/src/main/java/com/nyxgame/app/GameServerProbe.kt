@@ -10,16 +10,25 @@ import javax.net.ssl.SSLSocketFactory
 
 /** End-to-end proxy probe through the local Xray SOCKS inbound, not a ping/port-only guess. */
 object GameServerProbe {
+    /** Private port: 10808 is the default of other V2Ray apps and would give a false "connected". */
+    const val SOCKS_PORT = 42808
+
+    /** One end-to-end attempt through our own Xray SOCKS inbound. */
+    fun verifyOnce(): Boolean {
+        for (host in listOf("connectivitycheck.gstatic.com", "www.cloudflare.com")) {
+            try {
+                verifyHttps(host, if (host == "www.cloudflare.com") "/cdn-cgi/trace" else "/generate_204")
+                return true
+            } catch (_: Exception) { }
+        }
+        return false
+    }
+
+    @Suppress("UNUSED_PARAMETER")
     fun awaitAndVerify(context: Context, timeoutMs: Long = 9000): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val hosts = listOf("connectivitycheck.gstatic.com", "www.cloudflare.com")
-            for (host in hosts) {
-                try {
-                    verifyHttps(host, if (host == "www.cloudflare.com") "/cdn-cgi/trace" else "/generate_204")
-                    return true
-                } catch (_: Exception) { }
-            }
+            if (verifyOnce()) return true
             try { Thread.sleep(350) } catch (_: InterruptedException) { return false }
         }
         return false
@@ -27,7 +36,7 @@ object GameServerProbe {
 
     private fun verifyHttps(host: String, path: String) {
         val socket = Socket()
-        socket.connect(java.net.InetSocketAddress("127.0.0.1", 10808), 1500)
+        socket.connect(java.net.InetSocketAddress("127.0.0.1", SOCKS_PORT), 1500)
         socket.soTimeout = 5000
         try {
             val out: OutputStream = socket.getOutputStream()

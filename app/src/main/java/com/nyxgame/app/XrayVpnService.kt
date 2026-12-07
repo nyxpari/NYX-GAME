@@ -1,20 +1,27 @@
 package com.nyxgame.app
 
-import android.content.Context
-import android.content.Intent
-import android.net.VpnService
-import android.os.Build
-import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import org.json.JSONObject
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
+
+/** The :xray process cannot share memory with the UI, so start-up results travel through a small file. */
+object XrayStatus {
+    private fun file(context: Context) = File(context.cacheDir, "xray_status.txt")
+    fun write(context: Context, text: String) { try { file(context).writeText(text) } catch (_: Exception) { } }
+    fun clear(context: Context) { try { file(context).delete() } catch (_: Exception) { } }
+    fun read(context: Context): String = try { file(context).readText() } catch (_: Exception) { "" }
+}
 
 /**
  * Runs in the dedicated :xray process so libXray's Go runtime is never loaded
@@ -43,7 +50,8 @@ class XrayVpnService : VpnService() {
                 stopSelf(startId)
             }
         }
-        return START_STICKY
+        // Not sticky: a restarted, empty service would look "running" without any tunnel behind it.
+        return START_NOT_STICKY
     }
 
     private fun startAsForeground() {
@@ -82,10 +90,13 @@ class XrayVpnService : VpnService() {
             if (selectedPackages.isEmpty()) {
                 throw IllegalArgumentException("ابتدا حداقل یک بازی را انتخاب کن")
             }
+            var allowed = 0
             selectedPackages.distinct().forEach { pkg ->
-                try { builder.addAllowedApplication(pkg) }
+                try { builder.addAllowedApplication(pkg); allowed++ }
                 catch (e: Exception) { Log.w(TAG, "Skipping unavailable package: $pkg", e) }
             }
+            // With no allowed app Android would route EVERY app through the tunnel.
+            if (allowed == 0) throw IllegalStateException("هیچ‌کدام از بازی‌ها برای VPN قابل استفاده نبود")
             tun = builder.establish() ?: throw IllegalStateException("ساخت رابط VPN ناموفق بود")
             val fd = tun!!.fd
 
@@ -100,7 +111,9 @@ class XrayVpnService : VpnService() {
 
             val clazz = Class.forName("libXray.LibXray")
             xrayClass = clazz
-            registerProtectController(clazz)
+            // Our own process is not in the allowed-app list, so Xray's sockets never enter the tunnel.
+            // Protecting them is only a safety net and must never block the start.
+            try { registerProtectController(clazz) } catch (e: Throwable) { Log.w(TAG, "Socket protect unavailable", e) }
             val request = JSONObject()
                 .put("apiVersion", 3)
                 .put("method", "runXray")
@@ -110,8 +123,10 @@ class XrayVpnService : VpnService() {
             if (!result.optBoolean("success", false)) {
                 throw IllegalStateException(result.optString("error", "Xray failed to start"))
             }
-        } catch (e: Exception) {
+            XrayStatus.write(this, "running")
+        } catch (e: Throwable) {
             Log.e(TAG, "Xray startup failed", e)
+            XrayStatus.write(this, "error: " + (e.message ?: e.javaClass.simpleName).take(160))
             stopXray()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -143,7 +158,7 @@ class XrayVpnService : VpnService() {
             val request = JSONObject().put("apiVersion", 3).put("method", "stopXray").put("payload", JSONObject())
             invokeLibXray(clazz, request.toString())
             clazz.methods.firstOrNull { it.name.equals("resetDNS", true) && it.parameterTypes.isEmpty() }?.invoke(null)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Xray stop requested", e)
         } finally {
             try { tun?.close() } catch (_: Exception) {}
@@ -153,7 +168,17 @@ class XrayVpnService : VpnService() {
 
     private fun stopWithError(message: String) {
         Log.e(TAG, message)
+        XrayStatus.write(this, "error: $message")
         stopSelf()
+    }
+
+    /** Another VPN app took over (or the user removed the permission). */
+    override fun onRevoke() {
+        executor.execute {
+            stopXray()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {

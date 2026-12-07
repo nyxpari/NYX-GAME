@@ -40,6 +40,14 @@ object GameServerRepository {
     fun cachedJson(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SERVERS, "[]") ?: "[]"
 
+    /** The server that worked last time is tried first on the next connect. */
+    fun lastOk(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_ok", null)
+
+    fun saveLastOk(context: Context, uri: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last_ok", uri).apply()
+    }
+
     fun sync(context: Context): SyncResult {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var changed = false

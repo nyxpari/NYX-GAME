@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets
 
 /** Converts common V2Ray subscription URI schemes to a minimal Xray JSON outbound. */
 object V2RayUriParser {
-    fun toXrayJson(serverUri: String, socksPort: Int = 10808): String {
+    fun toXrayJson(serverUri: String, socksPort: Int = GameServerProbe.SOCKS_PORT): String {
         val uri = Uri.parse(serverUri.trim())
         val scheme = uri.scheme?.lowercase() ?: error("پروتکل ناشناخته")
         val outbound = when (scheme) {

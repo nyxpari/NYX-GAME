@@ -9,7 +9,7 @@ import java.net.URL
 /** Measures through the local Xray SOCKS inbound when connected, otherwise directly. */
 object SpeedTest {
     fun run(viaVpn: Boolean): JSONObject {
-        val proxy = if (viaVpn) Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 10808)) else Proxy.NO_PROXY
+        val proxy = if (viaVpn) Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", GameServerProbe.SOCKS_PORT)) else Proxy.NO_PROXY
         fun open(path: String) = (URL("https://speed.cloudflare.com/$path").openConnection(proxy) as HttpURLConnection)
             .apply { connectTimeout = 8000; readTimeout = 8000 }
 
