@@ -71,14 +71,6 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        @JavascriptInterface fun speedTest() {
-            Thread {
-                val result = try { SpeedTest.run(state == "on") }
-                    catch (_: Exception) { JSONObject().put("error", true) }
-                js("nyxSpeed($result)")
-            }.start()
-        }
-
         @JavascriptInterface fun codConfigs() {
             Thread {
                 try {
