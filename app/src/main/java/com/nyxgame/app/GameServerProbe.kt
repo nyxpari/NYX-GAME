@@ -37,7 +37,7 @@ object GameServerProbe {
     private fun verifyHttps(host: String, path: String) {
         val socket = Socket()
         socket.connect(java.net.InetSocketAddress("127.0.0.1", SOCKS_PORT), 1500)
-        socket.soTimeout = 5000
+        socket.soTimeout = 3500
         try {
             val out: OutputStream = socket.getOutputStream()
             val input = socket.getInputStream()
@@ -64,7 +64,7 @@ object GameServerProbe {
             skipFully(input, 2)
 
             val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(socket, host, 443, true) as SSLSocket
-            tls.soTimeout = 5000
+            tls.soTimeout = 3500
             tls.startHandshake()
             tls.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
             tls.outputStream.flush()

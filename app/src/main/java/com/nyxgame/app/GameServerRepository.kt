@@ -40,6 +40,12 @@ object GameServerRepository {
     fun cachedJson(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SERVERS, "[]") ?: "[]"
 
+    /** True when the list was refreshed recently, so connecting does not have to download it again. */
+    fun isFresh(context: Context, maxAgeMs: Long): Boolean {
+        val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_sync", 0)
+        return System.currentTimeMillis() - last < maxAgeMs
+    }
+
     /** The server that worked last time is tried first on the next connect. */
     fun lastOk(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_ok", null)
@@ -53,18 +59,23 @@ object GameServerRepository {
         var changed = false
         var updated = 0
         val editor = prefs.edit()
-        sources.forEachIndexed { index, source ->
-            val key = KEY_SOURCE_PREFIX + index
-            val oldBody = prefs.getString(key, null)
-            try {
-                val body = download(source)
-                if (body != null && body != oldBody) {
-                    editor.putString(key, body)
-                    changed = true
-                    updated++
-                }
-            } catch (_: Exception) { }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(sources.size)
+        val bodies: List<String?> = try {
+            pool.invokeAll(sources.map { source ->
+                java.util.concurrent.Callable<String?> { try { download(source) } catch (_: Exception) { null } }
+            }, 15, TimeUnit.SECONDS).map { try { it.get() } catch (_: Exception) { null } }
+        } finally { pool.shutdownNow() }
+        if (bodies.any { it != null }) editor.putLong("last_sync", System.currentTimeMillis())
+        sources.indices.forEach { index ->
+            val body = bodies[index]
+            val oldBody = prefs.getString(KEY_SOURCE_PREFIX + index, null)
+            if (body != null && body != oldBody) {
+                editor.putString(KEY_SOURCE_PREFIX + index, body)
+                changed = true
+                updated++
+            }
         }
+        if (!changed) editor.apply()
         if (changed) {
             editor.apply()
             val lines = sources.indices.flatMap { index ->
@@ -83,8 +94,8 @@ object GameServerRepository {
 
     private fun download(address: String): String? {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 18000
+            connectTimeout = 7000
+            readTimeout = 10000
             requestMethod = "GET"
             setRequestProperty("User-Agent", "NYX-GAME-Android")
             setRequestProperty("Accept", "text/plain,*/*")

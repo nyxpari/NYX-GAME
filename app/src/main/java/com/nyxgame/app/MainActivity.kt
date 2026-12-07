@@ -198,9 +198,16 @@ class MainActivity : Activity() {
                 if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { show("nogame"); return@Thread }
                 val packages = ArrayList(apps.map { it.packageName })
 
-                progress(id, "در حال دریافت لیست سرورها…")
-                try { GameServerRepository.sync(this) } catch (_: Exception) { }
-                val cached = try { JSONArray(GameServerRepository.cachedJson(this)) } catch (_: Exception) { JSONArray() }
+                var cached = try { JSONArray(GameServerRepository.cachedJson(this)) } catch (_: Exception) { JSONArray() }
+                if (cached.length() == 0) {
+                    // First run: the list must be downloaded now (the three sources in parallel).
+                    progress(id, "در حال دریافت لیست سرورها…")
+                    try { GameServerRepository.sync(this) } catch (_: Exception) { }
+                    cached = try { JSONArray(GameServerRepository.cachedJson(this)) } catch (_: Exception) { JSONArray() }
+                } else if (!GameServerRepository.isFresh(this, 30 * 60 * 1000L)) {
+                    // Use the saved list right away and refresh it in the background for next time.
+                    Thread { try { GameServerRepository.sync(this) } catch (_: Exception) { } }.start()
+                }
                 if (cached.length() == 0) { if (id == job.get()) show("noservers"); return@Thread }
 
                 progress(id, "در حال پیدا کردن سریع‌ترین سرور…")
@@ -214,7 +221,7 @@ class MainActivity : Activity() {
                 val attempts = candidates.take(MAX_ATTEMPTS)
                 if (attempts.isEmpty()) { show("fail", "هیچ سروری پاسخ نداد"); return@Thread }
 
-                val deadline = System.currentTimeMillis() + 110_000
+                val deadline = System.currentTimeMillis() + 70_000
                 var lastError = ""
                 for ((position, uri) in attempts.withIndex()) {
                     if (id != job.get()) return@Thread
@@ -234,9 +241,8 @@ class MainActivity : Activity() {
                         }
                         XrayStatus.read(this).takeIf { it.startsWith("error") }?.let { lastError = it.removePrefix("error:").trim() }
                     } catch (e: Exception) { lastError = e.message ?: "" }
+                    // No stop here: the next start replaces the running Xray and tunnel by itself.
                     if (id != job.get()) return@Thread
-                    synchronized(job) { if (id == job.get()) XrayVpnService.stop(this) }
-                    Thread.sleep(500)
                 }
                 if (id == job.get()) {
                     synchronized(job) { XrayVpnService.stop(this) }
@@ -251,30 +257,30 @@ class MainActivity : Activity() {
     /** True when the SOCKS probe works through the tunnel; false as soon as Xray reports an error or died. */
     private fun waitForTunnel(id: Int): Boolean {
         val start = System.currentTimeMillis()
-        Thread.sleep(500)
-        while (System.currentTimeMillis() - start < 9000) {
+        Thread.sleep(300)
+        while (System.currentTimeMillis() - start < 6500) {
             if (id != job.get()) return false
             if (GameServerProbe.verifyOnce()) return true
             if (XrayStatus.read(this).startsWith("error")) return false
-            if (System.currentTimeMillis() - start > 3500 && !xrayServiceRunning()) return false
-            Thread.sleep(400)
+            if (System.currentTimeMillis() - start > 3000 && !xrayServiceRunning()) return false
+            Thread.sleep(250)
         }
         return false
     }
 
     /** Parallel TCP check so that dead servers are skipped before the slow tunnel test. */
     private fun fastest(all: JSONArray): List<JSONObject> {
-        val candidates = (0 until all.length()).map { all.getJSONObject(it) }.shuffled().take(240)
-        val pool = Executors.newFixedThreadPool(40)
+        val candidates = (0 until all.length()).map { all.getJSONObject(it) }.shuffled().take(300)
+        val pool = Executors.newFixedThreadPool(60)
         try {
             val tasks = candidates.map { server ->
                 Callable {
                     val start = System.currentTimeMillis()
-                    Socket().use { it.connect(InetSocketAddress(server.getString("host"), server.getInt("port")), 2000) }
+                    Socket().use { it.connect(InetSocketAddress(server.getString("host"), server.getInt("port")), 1200) }
                     Pair(System.currentTimeMillis() - start, server)
                 }
             }
-            return pool.invokeAll(tasks, 12, TimeUnit.SECONDS)
+            return pool.invokeAll(tasks, 5, TimeUnit.SECONDS)
                 .mapNotNull { future -> try { future.get() } catch (_: Exception) { null } }
                 .sortedBy { it.first }.take(MAX_ATTEMPTS).map { it.second }
         } finally { pool.shutdownNow() }
@@ -383,7 +389,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_VPN = 701
         private const val REQ_VPN_COD = 702
-        private const val MAX_ATTEMPTS = 20
+        private const val MAX_ATTEMPTS = 12
         private val IPV4 = Regex("^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$")
         private val KNOWN_GAMES = listOf(
             "com.tencent.ig", "com.pubg.", "com.activision.callofduty", "com.dts.freefire",
