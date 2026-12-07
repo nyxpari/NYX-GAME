@@ -10,100 +10,64 @@ section{display:none}section.on{display:block}
 #power{width:160px;height:160px;border-radius:50%;border:5px solid #8b5cff;font-size:22px;font-weight:bold;margin:22px auto 10px;display:block}
 #power[data-s=busy]{border-color:#ffbf47}#power[data-s=on]{border-color:#2ee59d;box-shadow:0 0 34px #2ee59d66}
 #msg,.muted{color:#9aa6c8;font-size:13px;min-height:20px}h2{font-size:16px;margin:24px 0 10px}
-#games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:11px;overflow-wrap:anywhere}
-.game-card{min-width:0;padding:10px 7px;border:1px solid #29365b;border-radius:14px;background:linear-gradient(145deg,#151d35cc,#0d1326cc);box-shadow:inset 0 1px 0 #ffffff12}
-.game-card img{width:100%;height:76px;display:block;object-fit:contain;padding:7px;margin:0 auto 8px;border-radius:10px;background:#080d1c;border:1px solid #273353}
-.game-card span{display:block;min-height:28px;line-height:1.5}
-#game-art{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.art-card{padding:7px;border:1px solid #29365b;border-radius:13px;background:#111a30;min-width:0}
-.art-card img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:9px}
-.art-card span{display:block;font-size:10px;margin-top:6px;min-height:25px;line-height:1.4}
-.cod-list{display:grid;gap:10px;margin-top:14px;text-align:right}
-.cod-card{padding:13px;border:1px solid #29365b;border-radius:14px;background:#111a30;text-align:right}
-.cod-card h3{font-size:14px;margin:0 0 8px}
-.cod-card pre{direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:#080d1c;padding:10px;border-radius:9px;font-size:11px;color:#c8d7ff}
-.cod-card button{font-size:12px;padding:8px 12px}
-
-.speed{display:flex;margin:12px 0}.speed div{flex:1;font-size:12px;color:#9aa6c8}.speed b{display:block;font-size:22px;color:#eef2ff;direction:ltr}
+#games{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:11px;overflow-wrap:anywhere}#games img{width:58px;height:58px;object-fit:contain;display:block;margin:0 auto 6px;border-radius:12px}
+.cod-card{background:#111a31;border:1px solid #29385f;border-radius:14px;padding:13px;margin:12px 0;text-align:right}.cod-actions{display:flex;gap:8px;margin-top:12px}.cod-actions button{flex:1;margin:0}.cod-actions .disconnect{background:#26324b;color:#dbe4ff;border:1px solid #465574}.cod-actions button:disabled{opacity:.55}.cod-state{font-size:13px;margin:8px 0;color:#9aa6c8}.cod-state.ok{color:#2ee59d}.cod-state.bad{color:#ff687d}
 </style></head><body><main>
 <h1>NYX-GAME</h1>
 <nav><button class="on" data-tab="play">سرور گیمینگ</button><button data-tab="account">حساب من</button><button data-tab="cod">کانفیگ کالاف دیوتی</button></nav>
 <section id="play" class="on">
 <button id="power">اتصال</button><div id="msg" aria-live="polite"></div>
 <h2>بازی‌های نصب‌شده</h2><div id="games"></div>
-<h2>بازی‌های پشتیبانی‌شده</h2><div id="game-art"></div>
-<h2>تست سرعت</h2>
-<div class="speed"><div>پینگ (ms)<b id="ping">—</b></div><div>دانلود (Mbps)<b id="down">—</b></div><div>آپلود (Mbps)<b id="up">—</b></div></div>
-<button id="test">شروع تست سرعت</button>
 </section>
 <section id="account"><h2>حساب من</h2><p class="muted">وضعیت اشتراک: —</p><p class="muted">اعتبار اشتراک: —</p></section>
-<section id="cod"><h2>کانفیگ کالاف دیوتی موبایل</h2>
-<p class="muted">کانفیگ‌ها از فایل cod-configs.json در ریشه مخزن GitHub خوانده می‌شوند.</p>
-<div id="cod-list" class="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div>
-<button id="cod-refresh" type="button">بارگذاری مجدد کانفیگ‌ها</button>
-</section>
+<section id="cod"><h2>کانفیگ DNS کالاف دیوتی</h2><p class="muted">DNS از فایل WireGuard خوانده و جداگانه تست می‌شود.</p><div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div><button id="cod-refresh">بارگذاری مجدد</button></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), A=window.NyxAndroid;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.tab));
+  if(b.dataset.tab==='cod' && A) A.codConfigs();
 });
 function nyxState(s){
   const t={off:['اتصال',''],busy:['لغو','در حال اتصال…'],on:['قطع','متصل شد'],
     fail:['اتصال','اتصال برقرار نشد؛ دوباره امتحان کنید'],nogame:['اتصال','هیچ بازی نصب‌شده‌ای پیدا نشد'],
     denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید']}[s];
   $('power').textContent=t[0];$('msg').textContent=t[1];$('power').dataset.s=s;
-  $('test').disabled=s==='busy';
 }
-function nyxSpeed(r){
-  $('test').disabled=false;$('test').textContent='شروع تست سرعت';
-  if(r.error){$('msg').textContent='تست سرعت انجام نشد';return;}
-  $('ping').textContent=r.ping;$('down').textContent=r.down.toFixed(1);$('up').textContent=r.up.toFixed(1);
+function nyxCodConfigs(raw){
+  const list=JSON.parse(raw); const root=$('cod-list'); root.innerHTML='';
+  if(!list.length){root.textContent='کانفیگی در فایل cod-configs.json ثبت نشده است.';return;}
+  list.forEach((item,index)=>{
+    const card=document.createElement('div');card.className='cod-card';
+    const title=document.createElement('b');title.textContent=item.name||('کانفیگ '+(index+1));
+    const state=document.createElement('div');state.className='cod-state bad';state.id='cod-state-'+index;state.textContent='قطع';
+    const actions=document.createElement('div');actions.className='cod-actions';
+    const connect=document.createElement('button');connect.textContent='اتصال';
+    const disconnect=document.createElement('button');disconnect.textContent='قطع';disconnect.className='disconnect';disconnect.disabled=true;
+    connect.onclick=()=>{state.className='cod-state';state.textContent='در حال بررسی DNS…';connect.disabled=true;disconnect.disabled=true;A.testCodDns(index);};
+    disconnect.onclick=()=>{state.className='cod-state bad';state.textContent='قطع';connect.disabled=false;disconnect.disabled=true;};
+    actions.append(connect,disconnect);card.append(title,state,actions);root.append(card);
+  });
+}
+function nyxCodLoadError(message){$('cod-list').textContent='خطا در دریافت کانفیگ: '+message;}
+function nyxCodResult(index,result){
+  const state=$('cod-state-'+index);if(!state)return;
+  const actions=state.parentElement.querySelector('.cod-actions');
+  const connect=actions.children[0],disconnect=actions.children[1];
+  connect.disabled=false;disconnect.disabled=true;
+  if(result.ok){
+    state.className='cod-state ok';state.textContent='وصل · DNS پاسخگو · '+result.ping+' ms';
+    connect.disabled=true;disconnect.disabled=false;
+  }else{state.className='cod-state bad';state.textContent='قطع · '+result.error;}
 }
 $('power').onclick=()=>A&&A.toggle();
-$('test').onclick=()=>{if(!A)return;$('test').disabled=true;$('test').textContent='در حال تست…';A.speedTest();};
-
-const gameArtwork=[
-  ['Delta Force','Delta%20Force.webp'],['PUBG','PUBG.jpg'],['Counter-Strike 2','cs2.jpg'],
-  ['Dota 2','dota2.jpg'],['eFootball','e-football.jpg'],['Fortnite','fortnite.jpg'],
-  ['Free Fire','freefire.jpg'],['Mobile Legends','mobile-legend.jpg'],['World War','world-war.jpg']
-];
-gameArtwork.forEach(([name,file])=>{
-  const card=document.createElement('div'),img=new Image(),label=document.createElement('span');
-  card.className='art-card';img.src='images/'+file;img.alt=name;label.textContent=name;
-  card.append(img,label);$('game-art').append(card);
-});
-function nyxCodConfigs(data){
-  const root=$('cod-list');root.replaceChildren();
-  if(!Array.isArray(data)||!data.length){
-    const p=document.createElement('p');p.className='muted';p.textContent='هنوز کانفیگی اضافه نشده است.';root.append(p);return;
-  }
-  data.forEach((item,index)=>{
-    if(!item||typeof item.config!=='string'||!item.config.trim())return;
-    const card=document.createElement('article'),title=document.createElement('h3'),
-      pre=document.createElement('pre'),copy=document.createElement('button');
-    card.className='cod-card';title.textContent=item.name||('کانفیگ '+(index+1));
-    pre.textContent=item.config;copy.type='button';copy.textContent='کپی کانفیگ';
-    copy.onclick=()=>{if(A&&A.copyText)A.copyText(item.config);else{
-      const t=document.createElement('textarea');t.value=item.config;document.body.append(t);t.select();
-      try{document.execCommand('copy');copy.textContent='کپی شد';}catch(e){}t.remove();
-    }};
-    card.append(title,pre,copy);root.append(card);
-  });
-  if(!root.children.length){const p=document.createElement('p');p.className='muted';p.textContent='کانفیگ معتبر پیدا نشد.';root.append(p);}
-}
-$('cod-refresh').onclick=()=>{if(A)A.loadCodConfigs();};
-
+$('cod-refresh').onclick=()=>A&&A.codConfigs();
 if(A){
-  A.loadCodConfigs();
   const list=JSON.parse(A.installedGames());
-  list.forEach(g=>{
-    const d=document.createElement('div'),i=new Image(),name=document.createElement('span');
-    d.className='game-card';i.src='data:image/png;base64,'+g.icon;i.alt='';
-    name.textContent=g.name;d.append(i,name);$('games').append(d);
-  });
+  list.forEach(g=>{const d=document.createElement('div'),i=new Image();i.src='data:image/png;base64,'+g.icon;i.alt='';d.append(i,g.name);$('games').append(d);});
   if(!list.length)$('games').textContent='بازی‌ای پیدا نشد';
   A.ready();
+  A.codConfigs();
 }
 </script></body></html>
