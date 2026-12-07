@@ -78,6 +78,42 @@ class MainActivity : Activity() {
                 js("nyxSpeed($result)")
             }.start()
         }
+
+        @JavascriptInterface fun codConfigs() {
+            Thread {
+                try {
+                    val configs = CodDnsManager.load()
+                    js("nyxCodConfigs(${JSONObject.quote(configs.toString())})")
+                } catch (e: Exception) {
+                    js("nyxCodLoadError(${JSONObject.quote(e.message ?: "دریافت کانفیگ ناموفق بود")})")
+                }
+            }.start()
+        }
+
+        @JavascriptInterface fun testCodDns(index: Int) {
+            Thread {
+                try {
+                    val configs = CodDnsManager.load()
+                    if (index < 0 || index >= configs.length()) throw IllegalArgumentException("کانفیگ پیدا نشد")
+                    val item = configs.getJSONObject(index)
+                    val servers = CodDnsManager.dnsServers(item)
+                    if (servers.isEmpty()) throw IllegalArgumentException("DNS در کانفیگ وجود ندارد")
+                    var lastError: Exception? = null
+                    for (server in servers) {
+                        try {
+                            val ping = CodDnsManager.testDns(server)
+                            val result = JSONObject().put("ok", true).put("dns", server).put("ping", ping)
+                            js("nyxCodResult($index,${result})")
+                            return@Thread
+                        } catch (e: Exception) { lastError = e }
+                    }
+                    throw lastError ?: IllegalStateException("DNS پاسخگو نیست")
+                } catch (e: Exception) {
+                    val result = JSONObject().put("ok", false).put("error", e.message ?: "تست ناموفق بود")
+                    js("nyxCodResult($index,${result})")
+                }
+            }.start()
+        }
     }
 
     private fun games(): List<ApplicationInfo> {
