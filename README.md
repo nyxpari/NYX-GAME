@@ -53,3 +53,11 @@ Supported URI schemes in the converter: VLESS, VMess, Trojan and Shadowsocks. Ad
 ## NYX branding assets
 - `app/src/main/assets/images/nyx-logo.png` is the supplied NYX logo shown at the bottom center of the in-app screen.
 - `app/src/main/res/mipmap-nodpi/ic_launcher.png` is the PNG launcher icon.
+
+## Version 1.3.0 changes
+
+- The big button is lit (green) only while OUR tunnel is really running. On start the app checks that the `:xray` service is alive and that a private SOCKS port (`42808`, not the common 10808 of other V2Ray apps) answers an HTTPS request; a watchdog turns the button off if Android or another VPN app stops the tunnel.
+- First page shows the pictures from `app/src/main/assets/images` (see `CATALOG` in `index.html` and `GameCatalog.kt`); installed games get a green dot. The Speedtest app (Ookla) is listed among the games when installed and goes through the tunnel, so it measures the VPN speed.
+- Gaming server: the last working server is tried first, up to 20 servers are tested with progress text, and the real error from the Xray service is shown when everything fails.
+- Call of Duty tab: every card has «اتصال / قطع». A DNS-only entry starts a small DNS tunnel for the Call of Duty apps only; an entry with a full wg-quick `config` (`[Peer]` + `Endpoint`) starts WireGuard limited to Call of Duty (`IncludedApplications` is added automatically). If GitHub cannot be reached, the last downloaded list or the copy in `assets/cod-configs.json` is used.
+- Android allows only one VPN at a time: connecting COD stops the gaming-server tunnel and the other way round.
