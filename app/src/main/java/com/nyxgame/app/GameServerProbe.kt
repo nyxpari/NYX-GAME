@@ -1,0 +1,87 @@
+package com.nyxgame.app
+
+import android.content.Context
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.net.Socket
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+
+/** End-to-end proxy probe through the local Xray SOCKS inbound, not a ping/port-only guess. */
+object GameServerProbe {
+    fun awaitAndVerify(context: Context, timeoutMs: Long = 9000): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val hosts = listOf("connectivitycheck.gstatic.com", "www.cloudflare.com")
+            for (host in hosts) {
+                try {
+                    verifyHttps(host, if (host == "www.cloudflare.com") "/cdn-cgi/trace" else "/generate_204")
+                    return true
+                } catch (_: Exception) { }
+            }
+            try { Thread.sleep(350) } catch (_: InterruptedException) { return false }
+        }
+        return false
+    }
+
+    private fun verifyHttps(host: String, path: String) {
+        val socket = Socket()
+        socket.connect(java.net.InetSocketAddress("127.0.0.1", 10808), 1500)
+        socket.soTimeout = 5000
+        try {
+            val out: OutputStream = socket.getOutputStream()
+            val input = socket.getInputStream()
+            out.write(byteArrayOf(5, 1, 0))
+            out.flush()
+            val greeting = ByteArray(2)
+            readFully(input, greeting)
+            if (greeting[0].toInt() != 5 || greeting[1].toInt() != 0) error("SOCKS auth negotiation failed")
+
+            val hostBytes = host.toByteArray(Charsets.US_ASCII)
+            out.write(byteArrayOf(5, 1, 0, 3, hostBytes.size.toByte()))
+            out.write(hostBytes)
+            out.write(byteArrayOf(1, -69)) // port 443
+            out.flush()
+            val response = ByteArray(4)
+            readFully(input, response)
+            if (response[1].toInt() != 0) error("SOCKS CONNECT rejected")
+            when (response[3].toInt() and 0xff) {
+                1 -> skipFully(input, 4)
+                3 -> { val len = input.read(); if (len < 0) error("SOCKS response ended"); skipFully(input, len) }
+                4 -> skipFully(input, 16)
+                else -> error("Invalid SOCKS address")
+            }
+            skipFully(input, 2)
+
+            val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(socket, host, 443, true) as SSLSocket
+            tls.soTimeout = 5000
+            tls.startHandshake()
+            tls.outputStream.write("GET $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            tls.outputStream.flush()
+            val line = BufferedReader(InputStreamReader(tls.inputStream, Charsets.US_ASCII)).readLine() ?: error("No HTTP response")
+            if (!line.contains(" 204 ") && !line.contains(" 200 ")) error("Unexpected HTTP status: $line")
+            tls.close()
+        } finally {
+            try { socket.close() } catch (_: Exception) { }
+        }
+    }
+
+    private fun readFully(input: java.io.InputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = input.read(target, offset, target.size - offset)
+            if (count < 0) error("Unexpected end of SOCKS response")
+            offset += count
+        }
+    }
+
+    private fun skipFully(input: java.io.InputStream, count: Int) {
+        var left = count
+        while (left > 0) {
+            val n = input.skip(left.toLong()).toInt()
+            if (n <= 0) { if (input.read() < 0) error("Unexpected end of SOCKS response"); left-- }
+            else left -= n
+        }
+    }
+}
