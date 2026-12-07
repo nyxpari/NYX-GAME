@@ -21,7 +21,7 @@ section{display:none}section.on{display:block}
 <h1>NYX-GAME</h1>
 <nav><button class="on" data-tab="play">سرور گیمینگ</button><button data-tab="account">حساب من</button><button data-tab="cod">کانفیگ کالاف دیوتی</button></nav>
 <section id="play" class="on">
-<button id="power" data-s="off">اتصال</button><div id="msg" aria-live="polite"></div>
+<button id="power" data-s="off">اتصال</button><div id="msg" aria-live="polite"></div><div id="live" class="muted"></div>
 <h2>بازی‌ها</h2><p class="muted">بازی‌های نصب‌شده نقطهٔ سبز دارند و با اتصال از سرور گیمینگ استفاده می‌کنند.</p><div id="games"></div>
 </section>
 <section id="account"><h2>حساب من</h2><p class="muted">وضعیت اشتراک: —</p><p class="muted">اعتبار اشتراک: —</p></section>
@@ -74,6 +74,15 @@ function nyxState(s,detail){
     noservers:['اتصال','لیست سرورها دریافت نشد؛ اینترنت را بررسی کنید'],
     denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید']}[s]||['اتصال',''];
   $('power').textContent=t[0];$('msg').textContent=t[1]+(detail?' ('+detail+')':'');$('power').dataset.s=s;
+  if(s!=='on'){$('live').textContent='';exitText='';}
+}
+let exitText='';
+function nyxExit(t){exitText=t;}
+function nyxPing(ms){
+  const live=$('live');
+  if($('power').dataset.s!=='on')return;
+  live.style.color=ms<0?'#ff687d':ms<150?'#2ee59d':ms<300?'#ffbf47':'#ff687d';
+  live.textContent=(ms<0?'سرور پاسخ نمی‌دهد':'پینگ: '+ms+' ms')+(exitText?' · خروجی: '+exitText:'');
 }
 function nyxProgress(text){if($('power').dataset.s==='busy')$('msg').textContent=text;}
 $('power').onclick=()=>A&&A.toggle();
