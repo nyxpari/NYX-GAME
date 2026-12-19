@@ -61,3 +61,8 @@ Supported URI schemes in the converter: VLESS, VMess, Trojan and Shadowsocks. Ad
 - Gaming server: the last working server is tried first, up to 20 servers are tested with progress text, and the real error from the Xray service is shown when everything fails.
 - Call of Duty tab: every card has «اتصال / قطع». A DNS-only entry starts a small DNS tunnel for the Call of Duty apps only; an entry with a full wg-quick `config` (`[Peer]` + `Endpoint`) starts WireGuard limited to Call of Duty (`IncludedApplications` is added automatically). If GitHub cannot be reached, the last downloaded list or the copy in `assets/cod-configs.json` is used.
 - Android allows only one VPN at a time: connecting COD stops the gaming-server tunnel and the other way round.
+
+## Version 1.4.0 — subscription (host) + WireGuard gaming
+- New `backend/` (PHP + SQLite): login, hourly/daily/monthly subscription, per-user WireGuard config, admin panel. See `backend/README-FA.md`.
+- The main button now logs in with the host, fetches the WireGuard config only while the subscription is active, and tunnels only the installed games (IncludedApplications). Expiry disconnects automatically.
+- New UI: login screen, account tab with live countdown, bottom navigation.
