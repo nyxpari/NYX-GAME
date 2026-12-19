@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -66,7 +67,7 @@ class MainActivity : Activity() {
                 if (state == "busy" || state == "on") disconnect()
                 else {
                     val permission = VpnService.prepare(this@MainActivity)
-                    if (permission != null) startActivityForResult(permission, REQ_VPN) else connect()
+                    if (permission != null) startActivityForResult(permission, REQ_VPN) else connectWg()
                 }
             }
         }
@@ -77,7 +78,11 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun ready() {
             Thread {
-                if (state == "off" && xrayServiceRunning()) {
+                if (state == "off" && gamingWg && WireGuardEngine.isUp()) {
+                    state = "on"
+                    startWgWatchdog()
+                    js("nyxExpiry(${maxOf(0L, (wgExpiryAt - SystemClock.elapsedRealtime()) / 1000)})")
+                } else if (state == "off" && xrayServiceRunning()) {
                     if (GameServerProbe.awaitAndVerify(this@MainActivity, 2500)) {
                         state = "on"
                         startWatchdog()
@@ -86,6 +91,38 @@ class MainActivity : Activity() {
                     }
                 }
                 show(state)
+            }.start()
+        }
+
+        @JavascriptInterface fun openUrl(url: String) {
+            if (!url.startsWith("https://")) return
+            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) { } }
+        }
+
+        @JavascriptInterface fun hasToken(): Boolean = Api.hasToken(this@MainActivity)
+
+        @JavascriptInterface fun login(user: String, pass: String) {
+            Thread {
+                val r = Api.login(this@MainActivity, user.trim(), pass)
+                js("nyxLogin(${JSONObject.quote(r.toString())})")
+            }.start()
+        }
+
+        @JavascriptInterface fun logout() {
+            Thread {
+                job.incrementAndGet()
+                stopWg()
+                Api.logout(this@MainActivity)
+                show("off")
+                js("nyxLoggedOut()")
+            }.start()
+        }
+
+        @JavascriptInterface fun account() {
+            Thread {
+                val r = if (Api.hasToken(this@MainActivity)) Api.post(this@MainActivity, "me")
+                else JSONObject().put("ok", false).put("auth", false)
+                js("nyxAccount(${JSONObject.quote(r.toString())})")
             }.start()
         }
 
@@ -299,6 +336,63 @@ class MainActivity : Activity() {
             XrayVpnService.stop(this)
         }
         show("off")
+        Thread { stopWg() }.start()
+    }
+
+    // ---------------------------------------------------------------- subscription WireGuard (games only)
+
+    /** Gets the WireGuard config from the host (only with an active subscription) and tunnels ONLY the installed games. */
+    private fun connectWg() {
+        val id = job.incrementAndGet()
+        show("busy")
+        Thread {
+            try {
+                if (!Api.hasToken(this)) { show("noauth"); js("nyxNeedLogin()"); return@Thread }
+                stopCod(true)
+                if (xrayServiceRunning()) XrayVpnService.stop(this)
+                val apps = games()
+                if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { show("nogame"); return@Thread }
+                progress(id, "در حال بررسی اشتراک…")
+                val r = Api.post(this, "config")
+                if (id != job.get()) return@Thread
+                if (!r.optBoolean("ok")) {
+                    if (r.optBoolean("auth", true) == false) { show("noauth"); js("nyxNeedLogin()") }
+                    else if (r.optString("code") == "expired") { show("expired"); js("nyxAccountRefresh()") }
+                    else show("fail", r.optString("error").take(90))
+                    return@Thread
+                }
+                progress(id, "در حال برقراری تونل بازی…")
+                WireGuardEngine.connect(applicationContext, r.getString("config"), apps.map { it.packageName })
+                if (id != job.get()) { stopWg(); return@Thread }
+                gamingWg = true
+                wgExpiryAt = SystemClock.elapsedRealtime() + r.optLong("remaining") * 1000
+                show("on")
+                js("nyxExpiry(${r.optLong("remaining")})")
+                startWgWatchdog()
+            } catch (e: Exception) {
+                if (id == job.get()) show("fail", (e.message ?: "").take(90))
+            }
+        }.start()
+    }
+
+    private fun stopWg() {
+        gamingWg = false
+        try { if (WireGuardEngine.isUp()) WireGuardEngine.disconnect(applicationContext) } catch (_: Exception) { }
+    }
+
+    /** Turns the button off when the tunnel dies or the subscription time runs out. */
+    private fun startWgWatchdog() {
+        val id = job.get()
+        Thread {
+            while (id == job.get() && state == "on") {
+                try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
+                if (id != job.get() || state != "on") return@Thread
+                if (!WireGuardEngine.isUp()) { show("off"); return@Thread }
+                if (SystemClock.elapsedRealtime() >= wgExpiryAt) {
+                    job.incrementAndGet(); stopWg(); show("expired"); js("nyxAccountRefresh()"); return@Thread
+                }
+            }
+        }.start()
     }
 
     // ---------------------------------------------------------------- Call of Duty config
@@ -357,6 +451,7 @@ class MainActivity : Activity() {
 
     /** Background thread only (WireGuard's setState blocks). */
     private fun stopCod(notifyUi: Boolean) {
+        gamingWg = false
         try { CodDnsVpnService.stop(this) } catch (_: Exception) { }
         try { if (WireGuardEngine.isUp()) WireGuardEngine.disconnect(applicationContext) } catch (_: Exception) { }
         CodSession.clear()
@@ -382,7 +477,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
-            REQ_VPN -> if (resultCode == RESULT_OK) connect() else show("denied")
+            REQ_VPN -> if (resultCode == RESULT_OK) connectWg() else show("denied")
             REQ_VPN_COD -> {
                 val index = pendingCod
                 pendingCod = -1
@@ -394,6 +489,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        @Volatile private var gamingWg = false
+        @Volatile private var wgExpiryAt = 0L
         private const val REQ_VPN = 701
         private const val REQ_VPN_COD = 702
         private const val MAX_ATTEMPTS = 12
