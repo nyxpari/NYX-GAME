@@ -32,7 +32,6 @@ object CodSession {
     }
     fun clear() { index = -1; mode = ""; ping = 0; owner = "cod" }
 }
-}
 
 /**
  * DNS-only tunnel for the Call of Duty apps. Only the DNS server addresses are routed into the TUN,

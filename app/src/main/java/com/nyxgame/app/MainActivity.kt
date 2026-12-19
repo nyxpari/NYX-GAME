@@ -127,7 +127,7 @@ class MainActivity : Activity() {
                     list = r.getJSONArray("list")
                     prefs.edit().putString("dns_cache", list.toString()).apply()
                 } else {
-                    list = try { JSONArray(prefs.getString("dns_cache", null)) } catch (_: Exception) { null }
+                    list = try { JSONArray(prefs.getString("dns_cache", "[]") ?: "[]") } catch (_: Exception) { null }
                 }
                 if (list == null) js("nyxDnsLoadError(${JSONObject.quote(r.optString("error", "دریافت لیست ناموفق بود"))})")
                 else { dnsItems = list; js("nyxDnsList(${JSONObject.quote(list.toString())})") }
