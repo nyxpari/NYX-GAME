@@ -2,77 +2,148 @@
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NYX-GAME</title>
 <style>
-:root{--bg:#070a16;--card:#0f1530;--line:#232c55;--txt:#eef2ff;--mut:#8f9bc4;--pri:#8b5cff;--pri2:#4f8bff;--ok:#2ee59d;--warn:#ffbf47;--bad:#ff687d}
+:root{--bg:#05070f;--card:#0c1226;--card2:#101936;--line:#1f2a52;--txt:#eef2ff;--mut:#8591bd;--pri:#8b5cff;--cy:#22d3ee;--ok:#2ee59d;--warn:#ffbf47;--bad:#ff5c75;--gold:#ffc247}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:radial-gradient(900px 500px at 50% -10%,#1d1550 0%,var(--bg) 60%) fixed;color:var(--txt);font-family:Tahoma,sans-serif;text-align:center}
-main{max-width:520px;margin:auto;padding:16px 16px 96px}
-header{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 6px}
-.logo{font-size:22px;font-weight:bold;letter-spacing:4px;background:linear-gradient(90deg,var(--pri),var(--pri2));-webkit-background-clip:text;color:transparent}
-.badge{font-size:11px;padding:5px 10px;border-radius:20px;border:1px solid var(--line);color:var(--mut);background:var(--card)}
-.badge.ok{color:var(--ok);border-color:#1d6b52}.badge.bad{color:var(--bad);border-color:#6b2434}
-button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px}
-button.pri{background:linear-gradient(90deg,var(--pri),var(--pri2));border:0;font-weight:bold}
-button:active{transform:scale(.98)}
-section{display:none}section.on{display:block;animation:f .25s}@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0a0f24ee;border-top:1px solid var(--line);backdrop-filter:blur(8px);z-index:5}
-nav button{flex:1;border:0;background:transparent;color:var(--mut);font-size:12px;padding:8px 2px;border-radius:12px}
-nav button i{display:block;font-style:normal;font-size:20px;margin-bottom:2px}
-nav .on{color:#fff;background:#231a4f}
-/* power button: ring lit only while a real tunnel runs */
-.power-wrap{position:relative;width:200px;height:200px;margin:24px auto 12px}
-.power-wrap::before{content:"";position:absolute;inset:-14px;border-radius:50%;border:1px dashed #2a3468;animation:spin 18s linear infinite}
+html{background:var(--bg)}
+body{margin:0;color:var(--txt);font-family:Tahoma,sans-serif;text-align:center;min-height:100vh;
+  background:
+   radial-gradient(700px 380px at 50% -8%,#2a1a6e88,transparent 70%),
+   radial-gradient(500px 300px at 100% 40%,#0a3a5a44,transparent 70%),
+   linear-gradient(#ffffff06 1px,transparent 1px) 0 0/100% 34px,
+   linear-gradient(90deg,#ffffff06 1px,transparent 1px) 0 0/34px 100%,var(--bg);background-attachment:fixed}
+main{max-width:520px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 16px 104px}
+svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px}
+.logo{font-size:23px;font-weight:900;letter-spacing:5px;background:linear-gradient(90deg,#b79bff,var(--cy));-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 14px #8b5cff66)}
+.ver{font-size:10px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:3px 7px;letter-spacing:1px}
+
+/* section title */
+.sec{display:flex;align-items:center;gap:9px;margin:22px 0 10px;text-align:right;font-size:14px;font-weight:bold}
+.sec::before{content:"";width:4px;height:18px;border-radius:3px;background:linear-gradient(var(--pri),var(--cy));box-shadow:0 0 10px var(--pri)}
+.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent);order:3}
+.sec .badge{margin-right:auto;order:2}
+.sub{color:var(--mut);font-size:12px;text-align:right;line-height:1.9;margin:0 0 6px}
+.muted{color:var(--mut);font-size:13px;min-height:18px}
+
+/* cards with glowing border and corner marks */
+.card,.cfg{position:relative;text-align:right;margin:12px 0;padding:16px;border-radius:18px;border:1px solid transparent;
+  background:linear-gradient(160deg,var(--card2),var(--card)) padding-box,linear-gradient(135deg,#8b5cff88,#1f2a52 45%,#22d3ee66) border-box;
+  box-shadow:0 8px 26px #0007}
+.card::before,.card::after,.cfg::before,.cfg::after{content:"";position:absolute;width:14px;height:14px;pointer-events:none;opacity:.9}
+.card::before,.cfg::before{top:7px;right:7px;border-top:2px solid var(--cy);border-right:2px solid var(--cy);border-top-right-radius:6px}
+.card::after,.cfg::after{bottom:7px;left:7px;border-bottom:2px solid var(--pri);border-left:2px solid var(--pri);border-bottom-left-radius:6px}
+
+/* buttons */
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;transition:.15s}
+button:active{transform:scale(.97)}button:disabled{opacity:.45}
+.pri{border:0;font-weight:bold;color:#fff;background:linear-gradient(90deg,var(--pri),#5b7bff 60%,var(--cy));box-shadow:0 6px 22px #8b5cff55}
+.ghost{background:#ffffff08}.danger{color:var(--bad);border-color:#5a2434;background:#2a0f1a55}
+.wide{width:100%;margin-top:9px}
+
+/* power button */
+.power-wrap{position:relative;width:210px;height:210px;margin:20px auto 10px}
+.power-wrap i{position:absolute;inset:-12px;border-radius:50%;border:1px dashed #2c3770;animation:spin 20s linear infinite}
+.power-wrap i+i{inset:-26px;border:1px solid #ffffff0d;animation:none}
 @keyframes spin{to{transform:rotate(360deg)}}
-#power{width:200px;height:200px;border-radius:50%;border:5px solid #323b6b;background:radial-gradient(circle at 50% 35%,#171f45,#0b1129);color:var(--mut);font-size:22px;font-weight:bold;transition:.25s;position:relative;display:block}
-#power small{display:block;font-size:11px;font-weight:normal;margin-top:6px;opacity:.8}
-#power[data-s=busy]{border-color:var(--warn);color:var(--txt);animation:pulse 1.2s infinite}
-#power[data-s=on]{border-color:var(--ok);color:var(--txt);box-shadow:0 0 44px #2ee59d66,inset 0 0 30px #2ee59d22}
-@keyframes pulse{50%{box-shadow:0 0 30px #ffbf4766}}
-#msg,.muted{color:var(--mut);font-size:13px;min-height:20px}
-.chip{display:inline-block;margin:6px auto;padding:7px 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--mut)}
-.chip b{color:var(--ok)}
-h2{font-size:15px;margin:22px 0 10px;text-align:right}
-#games{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;font-size:11px;overflow-wrap:anywhere}
-.g{position:relative;opacity:.4;transition:opacity .2s}.g.in{opacity:1}
-.g img,.g .ph{width:76px;height:76px;object-fit:cover;display:block;margin:0 auto 6px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
-.g .ph{line-height:76px;font-size:26px;color:var(--pri)}
-.g.in::after{content:"";position:absolute;top:-3px;right:calc(50% - 42px);width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--bg)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;text-align:right}
-.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #1a2147;font-size:13px}.row:last-child{border:0}.row span:first-child{color:var(--mut)}
-.timer{font-size:30px;font-weight:bold;text-align:center;margin:8px 0 2px;letter-spacing:1px}.timer.ok{color:var(--ok)}.timer.bad{color:var(--bad)}
-.note{background:#1a1740;border:1px solid #3a2f7a;border-radius:14px;padding:11px;font-size:12.5px;margin:12px 0;text-align:right}
-.wide{width:100%;margin-top:8px}
-input{width:100%;font:inherit;color:var(--txt);background:#0a1026;border:1px solid var(--line);border-radius:12px;padding:13px;margin:6px 0;direction:ltr;text-align:left}
-#login{position:fixed;inset:0;z-index:20;background:radial-gradient(900px 500px at 50% -10%,#1d1550,#070a16 65%);display:none;align-items:center;justify-content:center;padding:22px}
+.pbtn{width:210px;height:210px;border-radius:50%;border:4px solid #2e3868;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0;
+  background:radial-gradient(circle at 50% 30%,#1a2350,#0a1030 70%);color:var(--mut);box-shadow:inset 0 0 40px #0008,0 0 0 8px #0b1030}
+.pbtn svg{font-size:54px;stroke-width:1.6;transition:.25s}.pbtn .lbl{font-size:17px;font-weight:bold;letter-spacing:1px}
+.pbtn[data-s=busy]{border-color:var(--warn);color:var(--txt);animation:pulse 1.2s infinite}
+.pbtn[data-s=busy] svg{color:var(--warn);animation:spin 1.6s linear infinite}
+.pbtn[data-s=on]{border-color:var(--ok);color:#fff;box-shadow:0 0 50px #2ee59d66,inset 0 0 36px #2ee59d2a,0 0 0 8px #0b1030}
+.pbtn[data-s=on] svg{color:var(--ok);filter:drop-shadow(0 0 10px var(--ok))}
+.pbtn[data-s=fail],.pbtn[data-s=expired],.pbtn[data-s=noauth]{border-color:#7a3345}
+@keyframes pulse{50%{box-shadow:0 0 34px #ffbf4755,0 0 0 8px #0b1030}}
+.msg{min-height:20px;font-size:13px;color:var(--mut)}
+#live{display:inline-block;margin-top:4px}
+
+/* status badge / LED */
+.badge{font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--line);color:var(--mut);background:#0a1030;font-weight:normal;white-space:nowrap}
+.badge.ok{color:var(--ok);border-color:#1b6b51;background:#0b2a25}.badge.bad{color:var(--bad);border-color:#6b2434;background:#2a0f1a}
+
+/* game tiles */
+#games{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:11px;overflow-wrap:anywhere}
+.g{position:relative;padding:8px 6px 9px;border-radius:16px;background:var(--card);border:1px solid var(--line);filter:grayscale(1) brightness(.6);transition:.2s}
+.g.in{filter:none;border-color:#2ee59d55;box-shadow:0 0 18px #2ee59d22}
+.g img,.g .ph{width:100%;aspect-ratio:1;object-fit:cover;display:block;margin:0 0 7px;border-radius:12px;background:#0a1030}
+.g .ph{display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--pri)}
+.g.in::after{content:"";position:absolute;top:5px;right:5px;width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok),0 0 0 3px #05070fcc}
+
+/* subscription */
+.timer{font-size:30px;font-weight:900;text-align:center;margin:4px 0 2px;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.timer.ok{color:var(--ok);text-shadow:0 0 18px #2ee59d66}.timer.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #18204a;font-size:13px}.row:last-child{border:0}.row span:first-child{color:var(--mut)}
+.note{background:linear-gradient(135deg,#1c1745,#12183a);border:1px solid #3a2f7a;border-radius:14px;padding:12px;font-size:12.5px;margin:12px 0;text-align:right;line-height:1.9}
+.premium .sec::before{background:linear-gradient(var(--gold),#ff8a3d);box-shadow:0 0 10px var(--gold)}
+
+/* config cards (DNS / COD) */
+.cfg-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.cfg-top b{font-size:14px}
+.tag{font-size:10.5px;padding:3px 9px;border-radius:20px;background:#22d3ee1a;color:var(--cy);border:1px solid #22d3ee44}
+.ips{direction:ltr;text-align:left;font-family:monospace;font-size:11.5px;color:var(--mut);margin:8px 0 2px}
+.cfg-note{font-size:12px;color:var(--mut);margin-top:6px}
+.cfg-state{font-size:12.5px;margin:10px 0 0;color:var(--mut);display:flex;align-items:center;gap:7px}
+.cfg-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#46507f}
+.cfg-state.ok{color:var(--ok)}.cfg-state.ok::before{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.cfg-state.bad::before{background:var(--bad)}.cfg-state.bad{color:var(--mut)}
+.cfg-actions{display:flex;gap:8px;margin-top:12px}.cfg-actions button{flex:1;padding:10px}
+
+/* sections */
+section{display:none}section.on{display:block;animation:f .28s}@keyframes f{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+
+/* bottom navigation */
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:2px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#070b1ce8;border-top:1px solid var(--line);backdrop-filter:blur(10px);z-index:5}
+nav button{flex:1;border:0;background:transparent;color:var(--mut);font-size:10.5px;padding:8px 2px 6px;border-radius:12px;position:relative}
+nav button svg{display:block;margin:0 auto 4px;font-size:22px}
+nav button.on{color:#fff;background:linear-gradient(#8b5cff22,transparent)}
+nav button.on svg{color:var(--cy);filter:drop-shadow(0 0 6px var(--cy))}
+nav button.on::before{content:"";position:absolute;top:-9px;left:25%;right:25%;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--cy));box-shadow:0 0 12px var(--pri)}
+nav button[data-tab=wg].on svg{color:var(--gold);filter:drop-shadow(0 0 6px var(--gold))}
+
+/* login */
+input{width:100%;font:inherit;color:var(--txt);background:#080d22;border:1px solid var(--line);border-radius:12px;padding:13px;margin:6px 0;direction:ltr;text-align:left}
+input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #8b5cff33}
+#login{position:fixed;inset:0;z-index:20;background:radial-gradient(700px 400px at 50% -10%,#2a1a6e,var(--bg) 65%);display:none;align-items:center;justify-content:center;padding:22px}
 #login.on{display:flex}#login .box{width:100%;max-width:380px;text-align:center}
 .err{color:var(--bad);font-size:13px;min-height:20px;margin:6px 0}
-.cod-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;text-align:right}.cod-actions{display:flex;gap:8px;margin-top:12px}.cod-actions button{flex:1;margin:0}.cod-actions .disconnect{background:#26324b;color:#dbe4ff;border:1px solid #465574}.cod-actions button:disabled{opacity:.5}.cod-state{font-size:13px;margin:8px 0;color:var(--mut)}.cod-state.ok{color:var(--ok)}.cod-state.bad{color:var(--bad)}
-.foot{margin-top:26px;color:#4d5885;font-size:11px}
+.foot{margin-top:28px;color:#3b4672;font-size:11px;letter-spacing:3px}
 </style></head><body>
+
 <div id="login"><div class="box">
-  <div class="logo" style="font-size:34px;margin-bottom:6px">NYX-GAME</div>
-  <p class="muted">برای استفاده از سرور گیمینگ وارد حساب خود شوید</p>
+  <div class="logo" style="font-size:36px;margin-bottom:8px">NYX-GAME</div>
+  <p class="sub" style="text-align:center">برای استفاده از سرور گیمینگ ویژه وارد حساب خود شوید</p>
   <input id="lu" placeholder="نام کاربری" autocomplete="username" autocapitalize="none">
   <input id="lp" type="password" placeholder="رمز عبور" autocomplete="current-password">
   <div class="err" id="lerr"></div>
   <button class="pri wide" id="lbtn">ورود</button>
-  <p class="muted" style="margin-top:18px">حساب ندارید؟ از پشتیبانی تهیه کنید.</p>
-  <button class="wide" id="lskip" style="background:transparent;border:0;color:var(--mut);font-size:12px">فعلاً بعداً</button>
+  <p class="sub" style="text-align:center;margin-top:16px">حساب ندارید؟ از پشتیبانی تهیه کنید.</p>
+  <button class="wide ghost" id="lskip">بازگشت</button>
 </div></div>
-<main>
-<header><span class="badge" id="top-badge">وارد نشده</span><span class="logo">NYX</span></header>
 
+<main>
+<header><span class="ver">v1.4</span><span class="logo">NYX-GAME</span><span style="width:40px"></span></header>
+
+<!-- 1) free gaming server -->
 <section id="play" class="on">
-  <div class="power-wrap"><button id="power" data-s="off">اتصال<small>فقط بازی‌ها از تونل رد می‌شوند</small></button></div>
-  <div id="msg" aria-live="polite"></div>
-  <div class="chip" id="chip">زمان باقی‌مانده: <b id="chip-t">—</b></div>
-  <div id="live" class="muted"></div>
-  <h2>بازی‌ها</h2>
-  <p class="muted" style="text-align:right">بازی‌های نصب‌شده نقطهٔ سبز دارند. با اتصال فقط ترافیک همین بازی‌ها از سرور گیمینگ رد می‌شود و بقیهٔ گوشی عادی کار می‌کند.</p>
+  <div class="power-wrap"><i></i><i></i>
+    <button class="pbtn" id="power" data-s="off"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span class="lbl">اتصال</span></button>
+  </div>
+  <div class="msg" id="msg" aria-live="polite"></div><div id="live" class="badge" style="display:none"></div>
+  <div class="sec">بازی‌ها</div>
+  <p class="sub">بازی‌های نصب‌شده نقطهٔ سبز دارند و با اتصال از سرور گیمینگ رایگان استفاده می‌کنند.</p>
   <div id="games"></div>
 </section>
 
-<section id="account">
-  <h2>حساب من</h2>
+<!-- 2) premium WireGuard -->
+<section id="wg" class="premium">
+  <div class="sec">سرور گیمینگ ویژه <span class="badge" id="wbadge">وارد نشده</span></div>
+  <p class="sub">سرور اختصاصی WireGuard با اشتراک. فقط بازی‌ها از تونل رد می‌شوند و بقیهٔ گوشی عادی کار می‌کند.</p>
+  <div class="power-wrap"><i></i><i></i>
+    <button class="pbtn" id="wpower" data-s="off"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span class="lbl">اتصال</span></button>
+  </div>
+  <div class="msg" id="wmsg" aria-live="polite"></div>
   <div class="card">
     <div class="timer" id="acc-timer">—</div><div class="muted" style="text-align:center">زمان باقی‌مانده اشتراک</div>
     <div style="height:10px"></div>
@@ -82,18 +153,35 @@ input{width:100%;font:inherit;color:var(--txt);background:#0a1026;border:1px sol
   </div>
   <div class="note" id="acc-note" style="display:none"></div>
   <button class="pri wide" id="acc-buy" style="display:none">خرید / تمدید اشتراک</button>
-  <button class="wide" id="acc-refresh">بروزرسانی</button>
-  <button class="wide" id="acc-out" style="color:var(--bad)">خروج از حساب</button>
+  <button class="wide ghost" id="acc-refresh">بروزرسانی</button>
+  <button class="wide danger" id="acc-out">خروج از حساب</button>
 </section>
 
-<section id="cod"><h2>کانفیگ DNS کالاف دیوتی</h2><p class="muted" style="text-align:right">با زدن «اتصال»، فقط کالاف دیوتی از کانفیگ انتخابی استفاده می‌کند.</p><div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div><button id="cod-refresh" class="wide">بارگذاری مجدد</button></section>
-<div class="foot">NYX-GAME</div>
+<!-- 3) gaming DNS from host -->
+<section id="dns">
+  <div class="sec">DNS گیمینگ</div>
+  <p class="sub">یک DNS انتخاب کن و «اتصال» را بزن. فقط بازی‌ها از آن استفاده می‌کنند و بقیهٔ ترافیک گوشی دست نمی‌خورد.</p>
+  <div id="dns-list"><p class="muted">در حال دریافت لیست…</p></div>
+  <button id="dns-refresh" class="wide ghost">بارگذاری مجدد</button>
+</section>
+
+<!-- 4) Call of Duty -->
+<section id="cod">
+  <div class="sec">کانفیگ کالاف دیوتی</div>
+  <p class="sub">با زدن «اتصال»، فقط کالاف دیوتی از کانفیگ انتخابی استفاده می‌کند.</p>
+  <div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div>
+  <button id="cod-refresh" class="wide ghost">بارگذاری مجدد</button>
+</section>
+<div class="foot">NYX · GAME</div>
 </main>
+
 <nav>
-  <button class="on" data-tab="play"><i>🎮</i>گیمینگ</button>
-  <button data-tab="account"><i>👤</i>حساب من</button>
-  <button data-tab="cod"><i>🔫</i>کالاف</button>
+  <button class="on" data-tab="play"><svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.2 2L15 14H9l-1.8 2A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4z"/><path d="M7.5 11v3M6 12.5h3M16 11.5h.01M18 13h.01"/></svg>رایگان</button>
+  <button data-tab="wg"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 18 3 7l5 4 4-6 4 6 5-4-1 11"/></svg>ویژه</button>
+  <button data-tab="dns"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>DNS</button>
+  <button data-tab="cod"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>کالاف</button>
 </nav>
+
 <script>
 const $=id=>document.getElementById(id), A=window.NyxAndroid;
 // Pictures live in assets/images. "id" must match GameCatalog.kt.
@@ -108,14 +196,19 @@ const CATALOG=[
   {id:'dota2',name:'Dota 2',img:'dota2.jpg'},
   {id:'ww2',name:'World War 2',img:'world-war.jpg'}
 ];
+const GAME_NAMES=Object.fromEntries(CATALOG.map(c=>[c.id,c.name]));GAME_NAMES.cod='Call of Duty';
+
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  if(b.dataset.tab==='account'&&A)A.account();
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id===b.dataset.tab));
-  if(b.dataset.tab==='cod' && A) A.codConfigs();
+  window.scrollTo(0,0);
+  if(!A)return;
+  if(b.dataset.tab==='wg'){ if(A.hasToken())A.account(); else showLogin(true); }
+  if(b.dataset.tab==='dns')A.dnsList();
+  if(b.dataset.tab==='cod')A.codConfigs();
 });
 
-/* ---------- first page: game pictures ---------- */
+/* ---------- game tiles ---------- */
 function tile(name,inst,node){
   const d=document.createElement('div');d.className='g'+(inst?' in':'');
   d.append(node,name);return d;
@@ -133,78 +226,97 @@ function renderGames(installed,others){
   (others||[]).forEach(o=>root.append(tile(o.name,true,pic('data:image/png;base64,'+o.icon,o.name))));
   rest.forEach(c=>root.append(tile(c.name,false,pic('images/'+encodeURI(c.img),c.name))));
 }
-renderGames([],[]);   // pictures are visible at once, even before Android answers
+renderGames([],[]);
 
-/* ---------- connect button ---------- */
-function nyxState(s,detail){
-  const t={off:['اتصال',''],busy:['لغو','در حال اتصال…'],on:['قطع','متصل شد'],
-    fail:['اتصال','اتصال برقرار نشد؛ دوباره امتحان کنید'],nogame:['اتصال','هیچ بازی نصب‌شده‌ای پیدا نشد'],
-    noservers:['اتصال','لیست سرورها دریافت نشد؛ اینترنت را بررسی کنید'],
-    denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید'],
-    noauth:['اتصال','برای اتصال ابتدا وارد حساب شوید'],expired:['اتصال','اشتراک شما تمام شده است؛ تمدید کنید']}[s]||['اتصال',''];
-  $('power').innerHTML=t[0]+'<small>'+(s==='on'?'فقط بازی‌ها از تونل رد می‌شوند':'')+'</small>';$('msg').textContent=t[1]+(detail?' ('+detail+')':'');$('power').dataset.s=s;
-  if(s!=='on'){$('live').textContent='';exitText='';}
-  if(s==='on')startTick();
+/* ---------- connect buttons ---------- */
+const ST={off:['اتصال',''],busy:['لغو','در حال اتصال…'],on:['قطع','متصل شد'],
+  fail:['اتصال','اتصال برقرار نشد؛ دوباره امتحان کنید'],nogame:['اتصال','هیچ بازی نصب‌شده‌ای پیدا نشد'],
+  noservers:['اتصال','لیست سرورها دریافت نشد؛ اینترنت را بررسی کنید'],denied:['اتصال','برای اتصال، مجوز VPN را تأیید کنید'],
+  noauth:['اتصال','برای اتصال ابتدا وارد حساب شوید'],expired:['اتصال','اشتراک شما تمام شده است؛ تمدید کنید']};
+function applyState(btn,msg,s,detail){
+  const t=ST[s]||['اتصال',''];
+  $(btn).querySelector('.lbl').textContent=t[0];$(msg).textContent=t[1]+(detail?' ('+detail+')':'');$(btn).dataset.s=s;
 }
 let exitText='';
+function nyxState(s,detail){applyState('power','msg',s,detail);if(s!=='on'){$('live').style.display='none';$('live').textContent='';exitText='';}}
 function nyxExit(t){exitText=t;}
 function nyxPing(ms){
   const live=$('live');
   if($('power').dataset.s!=='on')return;
-  live.style.color=ms<0?'#ff687d':ms<150?'#2ee59d':ms<300?'#ffbf47':'#ff687d';
+  live.style.display='inline-block';
+  live.className='badge '+(ms<0||ms>=300?'bad':ms<150?'ok':'');
   live.textContent=(ms<0?'سرور پاسخ نمی‌دهد':'پینگ: '+ms+' ms')+(exitText?' · خروجی: '+exitText:'');
 }
 function nyxProgress(text){if($('power').dataset.s==='busy')$('msg').textContent=text;}
+function nyxWgState(s,detail){applyState('wpower','wmsg',s,detail);if(s==='on')startTick();}
+function nyxWgProgress(text){if($('wpower').dataset.s==='busy')$('wmsg').textContent=text;}
 $('power').onclick=()=>A&&A.toggle();
+$('wpower').onclick=()=>A&&A.toggleWg();
 
-/* ---------- Call of Duty configs ---------- */
-function codParts(index){
-  const state=$('cod-state-'+index);if(!state)return null;
-  const b=state.parentElement.querySelector('.cod-actions');
-  return {state,connect:b.children[0],disconnect:b.children[1]};
+/* ---------- config cards (COD + DNS share the same code) ---------- */
+const KINDS={
+  cod:{root:'cod-list',conn:i=>A.connectCod(i),disc:()=>A.disconnectCod(),active:()=>A.codActive(),empty:'کانفیگی ثبت نشده است.'},
+  dns:{root:'dns-list',conn:i=>A.connectDns(i),disc:()=>A.disconnectDns(),active:()=>A.dnsActive(),empty:'هنوز DNS ای در پنل هاست ثبت نشده است.'}
+};
+function cfgParts(k,i){
+  const st=$(k+'-state-'+i);if(!st)return null;
+  const b=st.parentElement.querySelector('.cfg-actions');
+  return {st,connect:b.children[0],disconnect:b.children[1]};
 }
-function codOff(index,text){
-  const p=codParts(index);if(!p)return;
-  p.state.className='cod-state bad';p.state.textContent=text||'قطع';p.connect.disabled=false;p.disconnect.disabled=true;
+function cfgOff(k,i,text){
+  const p=cfgParts(k,i);if(!p)return;
+  p.st.className='cfg-state bad';p.st.textContent=text||'قطع';p.connect.disabled=false;p.disconnect.disabled=true;
 }
-function nyxCodReset(){document.querySelectorAll('.cod-state').forEach(s=>codOff(s.id.replace('cod-state-','')));}
-function nyxCodConfigs(raw){
-  const list=JSON.parse(raw); const root=$('cod-list'); root.innerHTML='';
-  if(!list.length){root.textContent='کانفیگی در فایل cod-configs.json ثبت نشده است.';return;}
+function cfgReset(k){document.querySelectorAll('[id^="'+k+'-state-"]').forEach(s=>cfgOff(k,s.id.slice(k.length+7)));}
+function buildCards(k,list){
+  const K=KINDS[k],root=$(K.root);root.innerHTML='';
+  if(!list.length){root.innerHTML='<p class="muted"></p>';root.firstChild.textContent=K.empty;return;}
   list.forEach((item,index)=>{
-    const card=document.createElement('div');card.className='cod-card';
-    const title=document.createElement('b');title.textContent=item.name||('کانفیگ '+(index+1));
-    const state=document.createElement('div');state.className='cod-state bad';state.id='cod-state-'+index;state.textContent='قطع';
-    const actions=document.createElement('div');actions.className='cod-actions';
-    const connect=document.createElement('button');connect.textContent='اتصال';
-    const disconnect=document.createElement('button');disconnect.textContent='قطع';disconnect.className='disconnect';disconnect.disabled=true;
+    const card=document.createElement('div');card.className='cfg';
+    const top=document.createElement('div');top.className='cfg-top';
+    const title=document.createElement('b');title.textContent=item.name||('کانفیگ '+(index+1));top.append(title);
+    if(item.game){const t=document.createElement('span');t.className='tag';t.textContent=GAME_NAMES[item.game]||item.game;top.append(t);}
+    card.append(top);
+    if(k==='dns'&&item.dns){const ips=document.createElement('div');ips.className='ips';ips.textContent=item.dns;card.append(ips);}
+    if(item.note){const n=document.createElement('div');n.className='cfg-note';n.textContent=item.note;card.append(n);}
+    const state=document.createElement('div');state.className='cfg-state bad';state.id=k+'-state-'+index;state.textContent='قطع';
+    const actions=document.createElement('div');actions.className='cfg-actions';
+    const connect=document.createElement('button');connect.className='pri';connect.textContent='اتصال';
+    const disconnect=document.createElement('button');disconnect.textContent='قطع';disconnect.disabled=true;
     connect.onclick=()=>{
       if(!A)return;
-      nyxCodReset();
-      state.className='cod-state';state.textContent='در حال اتصال…';connect.disabled=true;disconnect.disabled=true;
-      A.connectCod(index);
+      cfgReset('cod');cfgReset('dns');
+      state.className='cfg-state';state.textContent='در حال اتصال…';connect.disabled=true;disconnect.disabled=true;
+      K.conn(index);
     };
-    disconnect.onclick=()=>{ if(A)A.disconnectCod(); codOff(index); };
-    actions.append(connect,disconnect);card.append(title,state,actions);root.append(card);
+    disconnect.onclick=()=>{if(A)K.disc();cfgOff(k,index);};
+    actions.append(connect,disconnect);card.append(state,actions);root.append(card);
   });
-  if(A){
-    try{const raw=A.codActive();if(raw){const a=JSON.parse(raw);nyxCodResult(a.index,{ok:true,mode:a.mode,ping:a.ping});}}catch(e){}
-  }
+  if(A){try{const raw=K.active();if(raw){const a=JSON.parse(raw);cfgResult(k,a.index,{ok:true,mode:a.mode,ping:a.ping});}}catch(e){}}
 }
-function nyxCodLoadError(message){$('cod-list').textContent='خطا در دریافت کانفیگ: '+message;}
-function nyxCodResult(index,result){
-  const p=codParts(index);if(!p)return;
-  if(result.ok){
-    p.state.className='cod-state ok';
-    p.state.textContent='وصل شد · '+(result.mode==='wireguard'?'WireGuard':'DNS')+(result.ping>0?' · '+result.ping+' ms':'');
+function cfgResult(k,index,r){
+  const p=cfgParts(k,index);if(!p)return;
+  if(r.ok){
+    p.st.className='cfg-state ok';
+    p.st.textContent='وصل شد · '+(r.mode==='wireguard'?'WireGuard':'DNS')+(r.ping>0?' · '+r.ping+' ms':'');
     p.connect.disabled=true;p.disconnect.disabled=false;
-  }else codOff(index,'قطع · '+result.error);
+  }else cfgOff(k,index,'قطع · '+r.error);
 }
+function loadError(k,m){const r=$(KINDS[k].root);r.innerHTML='<p class="muted"></p>';r.firstChild.textContent='خطا در دریافت: '+m;}
+// callbacks used by the Android side
+function nyxCodConfigs(raw){buildCards('cod',JSON.parse(raw));}
+function nyxCodLoadError(m){loadError('cod',m);}
+function nyxCodResult(i,r){cfgResult('cod',i,r);}
+function nyxCodReset(){cfgReset('cod');}
+function nyxDnsList(raw){buildCards('dns',JSON.parse(raw));}
+function nyxDnsLoadError(m){loadError('dns',m);}
+function nyxDnsResult(i,r){cfgResult('dns',i,r);}
+function nyxDnsReset(){cfgReset('dns');}
 $('cod-refresh').onclick=()=>A&&A.codConfigs();
-
+$('dns-refresh').onclick=()=>A&&A.dnsList();
 
 /* ---------- subscription / login ---------- */
-let target=0,tickId=0,subActive=false,supportLink='';
+let target=0,tickId=0,supportLink='';
 const pad=n=>String(n).padStart(2,'0');
 function fmt(sec){
   if(sec<=0)return '۰۰:۰۰:۰۰';
@@ -214,9 +326,10 @@ function fmt(sec){
 function startTick(){ if(tickId)return; tickId=setInterval(tick,1000); tick(); }
 function tick(){
   const left=Math.max(0,Math.round((target-Date.now())/1000));
-  const t=$('acc-timer');t.textContent=fmt(left);t.className='timer '+(left>0?'ok':'bad');
-  $('chip-t').textContent=left>0?fmt(left):'تمام شده';
-  const b=$('top-badge');b.textContent=left>0?'اشتراک فعال':'اشتراک تمام شده';b.className='badge '+(left>0?'ok':'bad');
+  const t=$('acc-timer');t.textContent=target?fmt(left):'—';t.className='timer '+(target?(left>0?'ok':'bad'):'');
+  const b=$('wbadge');
+  if(!target){b.textContent='وارد نشده';b.className='badge';}
+  else{b.textContent=left>0?'اشتراک فعال':'اشتراک تمام شده';b.className='badge '+(left>0?'ok':'bad');}
 }
 function setRemaining(sec){target=Date.now()+sec*1000;startTick();}
 function nyxExpiry(sec){setRemaining(sec);}
@@ -226,7 +339,7 @@ function nyxAccountRefresh(){A&&A.account();}
 function nyxAccount(raw){
   const r=JSON.parse(raw);
   if(!r.ok){
-    if(r.auth===false){showLogin(true);$('top-badge').textContent='وارد نشده';$('top-badge').className='badge';}
+    if(r.auth===false){target=0;tick();if($('wg').classList.contains('on'))showLogin(true);}
     return;
   }
   showLogin(false);
@@ -242,20 +355,20 @@ function nyxLogin(raw){
   if(r.ok){$('lerr').textContent='';$('lp').value='';A.account();}
   else $('lerr').textContent=r.error||'ورود ناموفق بود';
 }
-function nyxLoggedOut(){target=0;tick();showLogin(true);$('acc-user').textContent='—';}
+function nyxLoggedOut(){target=0;tick();showLogin(true);$('acc-user').textContent='—';$('acc-status').textContent='—';$('acc-exp').textContent='—';}
 $('lbtn').onclick=()=>{
   if(!A)return;const u=$('lu').value.trim(),p=$('lp').value;
   if(!u||!p){$('lerr').textContent='نام کاربری و رمز را وارد کنید';return;}
   $('lerr').textContent='';$('lbtn').disabled=true;$('lbtn').textContent='در حال ورود…';A.login(u,p);
 };
-$('lskip').onclick=()=>showLogin(false);
+$('lskip').onclick=()=>{showLogin(false);document.querySelector('nav button[data-tab=play]').click();};
 $('acc-refresh').onclick=()=>A&&A.account();
 $('acc-out').onclick=()=>{if(A)A.logout();};
 $('acc-buy').onclick=()=>{if(supportLink&&A)A.openUrl(supportLink);};
 tick();
 
 if(A){
-  try{ if(!A.hasToken())showLogin(true); else A.account(); }catch(e){}
+  try{ if(A.hasToken())A.account(); }catch(e){}
   try{const g=JSON.parse(A.installedGames());renderGames(g.installed,g.others);}catch(e){}
   A.ready();
   A.codConfigs();
