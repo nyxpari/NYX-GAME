@@ -25,8 +25,13 @@ object CodSession {
     @Volatile var index = -1
     @Volatile var mode = ""
     @Volatile var ping = 0L
-    fun set(index: Int, mode: String, ping: Long) { this.index = index; this.mode = mode; this.ping = ping }
-    fun clear() { index = -1; mode = ""; ping = 0 }
+    /** "cod" = Call of Duty tab, "dns" = gaming DNS tab (both use the same DNS tunnel service). */
+    @Volatile var owner = "cod"
+    fun set(index: Int, mode: String, ping: Long, owner: String = "cod") {
+        this.index = index; this.mode = mode; this.ping = ping; this.owner = owner
+    }
+    fun clear() { index = -1; mode = ""; ping = 0; owner = "cod" }
+}
 }
 
 /**
@@ -68,7 +73,7 @@ class CodDnsVpnService : VpnService() {
         val base = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         val notification = base
             .setContentTitle("NYX-GAME")
-            .setContentText("DNS کالاف دیوتی فعال است")
+            .setContentText("DNS گیمینگ فعال است")
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setOngoing(true)
             .build()

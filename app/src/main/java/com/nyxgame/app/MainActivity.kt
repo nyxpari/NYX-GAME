@@ -28,6 +28,9 @@ class MainActivity : Activity() {
     private val job = AtomicInteger()
     @Volatile private var state = "off"
     @Volatile private var pendingCod = -1
+    @Volatile private var wgState = "off"
+    @Volatile private var pendingDns = -1
+    @Volatile private var dnsItems = JSONArray()
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +70,7 @@ class MainActivity : Activity() {
                 if (state == "busy" || state == "on") disconnect()
                 else {
                     val permission = VpnService.prepare(this@MainActivity)
-                    if (permission != null) startActivityForResult(permission, REQ_VPN) else connectWg()
+                    if (permission != null) startActivityForResult(permission, REQ_VPN) else connect()
                 }
             }
         }
@@ -78,11 +81,13 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun ready() {
             Thread {
-                if (state == "off" && gamingWg && WireGuardEngine.isUp()) {
-                    state = "on"
-                    startWgWatchdog()
+                if (wgState == "off" && gamingWg && WireGuardEngine.isUp()) {
+                    wgState = "on"
+                    showWg("on")
                     js("nyxExpiry(${maxOf(0L, (wgExpiryAt - SystemClock.elapsedRealtime()) / 1000)})")
-                } else if (state == "off" && xrayServiceRunning()) {
+                    startWgWatchdog()
+                }
+                if (state == "off" && xrayServiceRunning()) {
                     if (GameServerProbe.awaitAndVerify(this@MainActivity, 2500)) {
                         state = "on"
                         startWatchdog()
@@ -94,9 +99,56 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        @JavascriptInterface fun toggleWg() {
+            runOnUiThread {
+                if (wgState == "busy" || wgState == "on") {
+                    job.incrementAndGet()
+                    showWg("off")
+                    Thread { stopWg() }.start()
+                } else {
+                    val permission = VpnService.prepare(this@MainActivity)
+                    if (permission != null) startActivityForResult(permission, REQ_VPN_WG) else connectWg()
+                }
+            }
+        }
+
         @JavascriptInterface fun openUrl(url: String) {
             if (!url.startsWith("https://")) return
             runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) { } }
+        }
+
+        /** Gaming DNS list kept on the host (admin panel). Falls back to the last downloaded copy. */
+        @JavascriptInterface fun dnsList() {
+            Thread {
+                val prefs = getSharedPreferences("nyx_account", MODE_PRIVATE)
+                val r = Api.post(this@MainActivity, "dns")
+                var list: JSONArray? = null
+                if (r.optBoolean("ok") && r.optJSONArray("list") != null) {
+                    list = r.getJSONArray("list")
+                    prefs.edit().putString("dns_cache", list.toString()).apply()
+                } else {
+                    list = try { JSONArray(prefs.getString("dns_cache", null)) } catch (_: Exception) { null }
+                }
+                if (list == null) js("nyxDnsLoadError(${JSONObject.quote(r.optString("error", "دریافت لیست ناموفق بود"))})")
+                else { dnsItems = list; js("nyxDnsList(${JSONObject.quote(list.toString())})") }
+            }.start()
+        }
+
+        @JavascriptInterface fun connectDns(index: Int) {
+            runOnUiThread {
+                val permission = VpnService.prepare(this@MainActivity)
+                if (permission != null) { pendingDns = index; startActivityForResult(permission, REQ_VPN_DNS) }
+                else startDns(index)
+            }
+        }
+
+        @JavascriptInterface fun disconnectDns() {
+            Thread { stopCod(false); js("nyxDnsReset()") }.start()
+        }
+
+        @JavascriptInterface fun dnsActive(): String {
+            if (CodSession.index < 0 || CodSession.owner != "dns" || !CodDnsVpnService.running) return ""
+            return JSONObject().put("index", CodSession.index).put("ping", CodSession.ping).toString()
         }
 
         @JavascriptInterface fun hasToken(): Boolean = Api.hasToken(this@MainActivity)
@@ -113,7 +165,7 @@ class MainActivity : Activity() {
                 job.incrementAndGet()
                 stopWg()
                 Api.logout(this@MainActivity)
-                show("off")
+                showWg("off")
                 js("nyxLoggedOut()")
             }.start()
         }
@@ -161,7 +213,7 @@ class MainActivity : Activity() {
                 "wireguard" -> WireGuardEngine.isUp()
                 else -> false
             }
-            if (CodSession.index < 0 || !alive) return ""
+            if (CodSession.index < 0 || !alive || CodSession.owner != "cod") return ""
             return JSONObject().put("index", CodSession.index).put("mode", CodSession.mode).put("ping", CodSession.ping).toString()
         }
     }
@@ -237,6 +289,7 @@ class MainActivity : Activity() {
         show("busy")
         Thread {
             try {
+                if (wgState != "off") { stopWg(); showWg("off") }
                 stopCod(true)
                 val apps = games()
                 if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { show("nogame"); return@Thread }
@@ -336,7 +389,6 @@ class MainActivity : Activity() {
             XrayVpnService.stop(this)
         }
         show("off")
-        Thread { stopWg() }.start()
     }
 
     // ---------------------------------------------------------------- subscription WireGuard (games only)
@@ -344,35 +396,47 @@ class MainActivity : Activity() {
     /** Gets the WireGuard config from the host (only with an active subscription) and tunnels ONLY the installed games. */
     private fun connectWg() {
         val id = job.incrementAndGet()
-        show("busy")
+        show("off")
+        wgState = "off"
+        showWg("busy")
         Thread {
             try {
-                if (!Api.hasToken(this)) { show("noauth"); js("nyxNeedLogin()"); return@Thread }
+                if (!Api.hasToken(this)) { showWg("noauth"); js("nyxNeedLogin()"); return@Thread }
                 stopCod(true)
                 if (xrayServiceRunning()) XrayVpnService.stop(this)
+                show("off")
                 val apps = games()
-                if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { show("nogame"); return@Thread }
-                progress(id, "در حال بررسی اشتراک…")
+                if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { showWg("nogame"); return@Thread }
+                wgProgress(id, "در حال بررسی اشتراک…")
                 val r = Api.post(this, "config")
                 if (id != job.get()) return@Thread
                 if (!r.optBoolean("ok")) {
-                    if (r.optBoolean("auth", true) == false) { show("noauth"); js("nyxNeedLogin()") }
-                    else if (r.optString("code") == "expired") { show("expired"); js("nyxAccountRefresh()") }
-                    else show("fail", r.optString("error").take(90))
+                    if (r.optBoolean("auth", true) == false) { showWg("noauth"); js("nyxNeedLogin()") }
+                    else if (r.optString("code") == "expired") { showWg("expired"); js("nyxAccountRefresh()") }
+                    else showWg("fail", r.optString("error").take(90))
                     return@Thread
                 }
-                progress(id, "در حال برقراری تونل بازی…")
+                wgProgress(id, "در حال برقراری تونل بازی…")
                 WireGuardEngine.connect(applicationContext, r.getString("config"), apps.map { it.packageName })
                 if (id != job.get()) { stopWg(); return@Thread }
                 gamingWg = true
                 wgExpiryAt = SystemClock.elapsedRealtime() + r.optLong("remaining") * 1000
-                show("on")
+                showWg("on")
                 js("nyxExpiry(${r.optLong("remaining")})")
                 startWgWatchdog()
             } catch (e: Exception) {
-                if (id == job.get()) show("fail", (e.message ?: "").take(90))
+                if (id == job.get()) showWg("fail", (e.message ?: "").take(90))
             }
         }.start()
+    }
+
+    private fun wgProgress(id: Int, text: String) {
+        if (id == job.get()) js("nyxWgProgress(${JSONObject.quote(text)})")
+    }
+
+    private fun showWg(value: String, detail: String = "") {
+        wgState = value
+        js("nyxWgState('$value',${JSONObject.quote(detail)})")
     }
 
     private fun stopWg() {
@@ -384,12 +448,12 @@ class MainActivity : Activity() {
     private fun startWgWatchdog() {
         val id = job.get()
         Thread {
-            while (id == job.get() && state == "on") {
+            while (id == job.get() && wgState == "on") {
                 try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
-                if (id != job.get() || state != "on") return@Thread
-                if (!WireGuardEngine.isUp()) { show("off"); return@Thread }
+                if (id != job.get() || wgState != "on") return@Thread
+                if (!WireGuardEngine.isUp()) { showWg("off"); return@Thread }
                 if (SystemClock.elapsedRealtime() >= wgExpiryAt) {
-                    job.incrementAndGet(); stopWg(); show("expired"); js("nyxAccountRefresh()"); return@Thread
+                    job.incrementAndGet(); stopWg(); showWg("expired"); js("nyxAccountRefresh()"); return@Thread
                 }
             }
         }.start()
@@ -429,6 +493,7 @@ class MainActivity : Activity() {
                 job.incrementAndGet()
                 if (xrayServiceRunning()) XrayVpnService.stop(this)
                 show("off")
+                showWg("off")
                 stopCod(false)
                 Thread.sleep(300)
 
@@ -449,12 +514,65 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    // ---------------------------------------------------------------- gaming DNS tab
+
+    private fun packagesForGame(game: String): List<String> {
+        if (game.isBlank()) return games().map { it.packageName }
+        if (game == "cod") return codPackages()
+        val entry = GameCatalog.entries.firstOrNull { it.id == game } ?: return emptyList()
+        return launcherApps()
+            .filter { GameCatalog.matches(entry, it.packageName, it.loadLabel(packageManager).toString()) }
+            .map { it.packageName }
+    }
+
+    /** DNS-only tunnel for the games (or the one game named in the host entry). Other traffic is untouched. */
+    private fun startDns(index: Int) {
+        Thread {
+            try {
+                if (index < 0 || index >= dnsItems.length()) throw IllegalArgumentException("DNS پیدا نشد")
+                val item = dnsItems.getJSONObject(index)
+                val servers = item.optString("dns").split(',', ' ', '\n', '\r', ';').map { it.trim() }.filter { IPV4.matches(it) }
+                if (servers.isEmpty()) throw IllegalArgumentException("آدرس DNS معتبر نیست")
+                val packages = packagesForGame(item.optString("game"))
+                if (packages.isEmpty()) throw IllegalStateException("بازی مربوط به این DNS روی گوشی نصب نیست")
+
+                val working = ArrayList<String>()
+                var best = Long.MAX_VALUE
+                var lastError: Exception? = null
+                for (server in servers) {
+                    try {
+                        val time = CodDnsManager.testDns(server)
+                        working.add(server)
+                        if (time < best) best = time
+                    } catch (e: Exception) { lastError = e }
+                }
+                if (working.isEmpty()) throw lastError ?: IllegalStateException("DNS پاسخگو نیست")
+
+                job.incrementAndGet()
+                if (xrayServiceRunning()) XrayVpnService.stop(this)
+                show("off")
+                showWg("off")
+                stopCod(false)
+                js("nyxCodReset()")
+                Thread.sleep(300)
+
+                CodDnsVpnService.start(this, working, packages)
+                if (!CodDnsVpnService.awaitRunning(5000)) throw IllegalStateException("ساخت اتصال ناموفق بود")
+                CodSession.set(index, "dns", best, "dns")
+                js("nyxDnsResult($index,${JSONObject().put("ok", true).put("ping", best)})")
+            } catch (e: Exception) {
+                js("nyxDnsResult($index,${JSONObject().put("ok", false).put("error", e.message ?: "اتصال ناموفق بود")})")
+            }
+        }.start()
+    }
+
     /** Background thread only (WireGuard's setState blocks). */
     private fun stopCod(notifyUi: Boolean) {
         gamingWg = false
         try { CodDnsVpnService.stop(this) } catch (_: Exception) { }
         try { if (WireGuardEngine.isUp()) WireGuardEngine.disconnect(applicationContext) } catch (_: Exception) { }
         CodSession.clear()
+        js("nyxDnsReset()")
         if (notifyUi) js("nyxCodReset()")
     }
 
@@ -477,7 +595,15 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
-            REQ_VPN -> if (resultCode == RESULT_OK) connectWg() else show("denied")
+            REQ_VPN -> if (resultCode == RESULT_OK) connect() else show("denied")
+            REQ_VPN_DNS -> {
+                val index = pendingDns
+                pendingDns = -1
+                if (index < 0) return
+                if (resultCode == RESULT_OK) startDns(index)
+                else js("nyxDnsResult($index,${JSONObject().put("ok", false).put("error", "مجوز VPN تأیید نشد")})")
+            }
+            REQ_VPN_WG -> if (resultCode == RESULT_OK) connectWg() else showWg("denied")
             REQ_VPN_COD -> {
                 val index = pendingCod
                 pendingCod = -1
@@ -493,6 +619,8 @@ class MainActivity : Activity() {
         @Volatile private var wgExpiryAt = 0L
         private const val REQ_VPN = 701
         private const val REQ_VPN_COD = 702
+        private const val REQ_VPN_WG = 703
+        private const val REQ_VPN_DNS = 704
         private const val MAX_ATTEMPTS = 12
         private val IPV4 = Regex("^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$")
         private val KNOWN_GAMES = listOf(
