@@ -64,5 +64,8 @@ Supported URI schemes in the converter: VLESS, VMess, Trojan and Shadowsocks. Ad
 
 ## Version 1.4.0 — subscription (host) + WireGuard gaming
 - New `backend/` (PHP + SQLite): login, hourly/daily/monthly subscription, per-user WireGuard config, admin panel. See `backend/README-FA.md`.
-- The main button now logs in with the host, fetches the WireGuard config only while the subscription is active, and tunnels only the installed games (IncludedApplications). Expiry disconnects automatically.
-- New UI: login screen, account tab with live countdown, bottom navigation.
+- "گیمینگ رایگان" tab (free Xray servers) and the Call of Duty tab stay free and need no login.
+- New tab "سرور گیمینگ": login with the host, WireGuard config fetched only while the subscription is active, only installed games go through the tunnel (IncludedApplications). Expiry disconnects automatically.
+- New UI: login screen (only in the subscription tab), live countdown, bottom navigation.
+- New tab "DNS": the DNS list comes from the host admin panel (`action=dns`, public). A DNS-only tunnel is applied to all installed games, or only to the game chosen in the entry.
+- Redesigned gaming UI (neon cards, SVG icons, animated power button, 4-tab navigation).
