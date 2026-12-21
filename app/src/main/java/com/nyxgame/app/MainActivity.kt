@@ -309,40 +309,47 @@ class MainActivity : Activity() {
                 }
                 if (cached.length() == 0) { if (id == job.get()) show("noservers"); return@Thread }
 
-                progress(id, "در حال پیدا کردن سریع‌ترین سرور…")
-                val candidates = ArrayList<String>()
-                GameServerRepository.lastOk(this)?.let { candidates.add(it) }
-                fastest(cached).forEach { server ->
-                    val uri = server.getString("uri")
-                    if (uri !in candidates) candidates.add(uri)
+                // Servers are pinged 20 at a time; the fastest answering ones are tried right away,
+                // and only if none of them works the next 20 are pinged.
+                val ordered = ArrayList((0 until cached.length()).map { cached.getJSONObject(it) }.shuffled())
+                GameServerRepository.lastOk(this)?.let { last ->
+                    val position = ordered.indexOfFirst { it.optString("uri") == last }
+                    if (position > 0) ordered.add(0, ordered.removeAt(position))
                 }
-                if (id != job.get()) return@Thread
-                val attempts = candidates.take(MAX_ATTEMPTS)
-                if (attempts.isEmpty()) { show("fail", "هیچ سروری پاسخ نداد"); return@Thread }
-
-                val deadline = System.currentTimeMillis() + 70_000
+                val deadline = System.currentTimeMillis() + 75_000
                 var lastError = ""
-                for ((position, uri) in attempts.withIndex()) {
+                var offset = 0
+                var answered = 0
+                while (offset < ordered.size && System.currentTimeMillis() < deadline) {
                     if (id != job.get()) return@Thread
-                    if (System.currentTimeMillis() > deadline) break
-                    progress(id, "تست سرور ${position + 1} از ${attempts.size}…")
-                    try {
-                        val config = V2RayUriParser.toXrayJson(uri)
-                        XrayStatus.clear(this)
-                        synchronized(job) {
-                            if (id != job.get()) return@Thread
-                            XrayVpnService.start(this, config, packages)
-                        }
-                        if (waitForTunnel(id)) {
-                            GameServerRepository.saveLastOk(this, uri)
-                            if (id == job.get()) { show("on"); startWatchdog() }
-                            return@Thread
-                        }
-                        XrayStatus.read(this).takeIf { it.startsWith("error") }?.let { lastError = it.removePrefix("error:").trim() }
-                    } catch (e: Exception) { lastError = e.message ?: "" }
-                    // No stop here: the next start replaces the running Xray and tunnel by itself.
-                    if (id != job.get()) return@Thread
+                    val batch = ordered.subList(offset, minOf(offset + BATCH, ordered.size)).toList()
+                    offset += batch.size
+                    progress(id, "تست سرورها… ($offset از ${ordered.size})")
+                    val alive = pingBatch(batch)
+                    answered += alive.size
+                    for ((ping, server) in alive) {
+                        if (id != job.get()) return@Thread
+                        if (System.currentTimeMillis() > deadline) break
+                        val uri = server.getString("uri")
+                        progress(id, "اتصال به سرور (پینگ $ping ms)…")
+                        try {
+                            val config = V2RayUriParser.toXrayJson(uri)
+                            XrayStatus.clear(this)
+                            synchronized(job) {
+                                if (id != job.get()) return@Thread
+                                XrayVpnService.start(this, config, packages)
+                            }
+                            if (waitForTunnel(id)) {
+                                GameServerRepository.saveLastOk(this, uri)
+                                if (id == job.get()) { show("on"); startWatchdog() }
+                                return@Thread
+                            }
+                            XrayStatus.read(this).takeIf { it.startsWith("error") }?.let { lastError = it.removePrefix("error:").trim() }
+                        } catch (e: Exception) { lastError = e.message ?: "" }
+                        // No stop here: the next start replaces the running Xray and tunnel by itself.
+                    }
                 }
+                if (answered == 0 && lastError.isEmpty()) lastError = "هیچ سروری پاسخ نداد"
                 if (id == job.get()) {
                     synchronized(job) { XrayVpnService.stop(this) }
                     show("fail", lastError.take(90))
@@ -365,6 +372,23 @@ class MainActivity : Activity() {
             Thread.sleep(250)
         }
         return false
+    }
+
+    /** Pings one batch in parallel (TCP connect, max ~2.5 s); only the answering servers, fastest first. */
+    private fun pingBatch(batch: List<JSONObject>): List<Pair<Long, JSONObject>> {
+        val pool = Executors.newFixedThreadPool(maxOf(1, batch.size))
+        try {
+            val tasks = batch.map { server ->
+                Callable {
+                    val start = System.currentTimeMillis()
+                    Socket().use { it.connect(InetSocketAddress(server.getString("host"), server.getInt("port")), 1500) }
+                    Pair(System.currentTimeMillis() - start, server)
+                }
+            }
+            return pool.invokeAll(tasks, 2500, TimeUnit.MILLISECONDS)
+                .mapNotNull { future -> try { future.get() } catch (_: Exception) { null } }
+                .sortedBy { it.first }
+        } finally { pool.shutdownNow() }
     }
 
     /** Parallel TCP check so that dead servers are skipped before the slow tunnel test. */
@@ -624,6 +648,7 @@ class MainActivity : Activity() {
         private const val REQ_VPN_WG = 703
         private const val REQ_VPN_DNS = 704
         private const val MAX_ATTEMPTS = 12
+        private const val BATCH = 20
         private val IPV4 = Regex("^(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$")
         private val KNOWN_GAMES = listOf(
             "com.tencent.ig", "com.pubg.", "com.activision.callofduty", "com.dts.freefire",
