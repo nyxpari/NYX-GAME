@@ -1,7 +1,37 @@
 [
   {
-    "name": "DNS کالاف - نمونه",
+    "name": "DNS کالاف - ",
     "type": "wireguard-dns",
     "dns": "1.1.1.1, 8.8.8.8"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 1",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = bcD0qj5Djp18HS2nfmHbg12xtVbEHqtUIL2ZxmUdjg0=\nAddress = 8.200.69.202/32, 5f00::f900:e3be:4db1/32\nDNS = 8.8.8.8, 1.1.1.1, 1a1f::3789:79d9:da86, 1a1f::3789:fc3e:44bf\nMTU = 1300\nListenPort = 12794\n\n[Peer]\nPublicKey = ljizHABvty/yXGj0wRKRN5VGwV2nrD4u5t7S3KhUuHs=\nAllowedIPs = 8.152.180.181/32, 8.92.88.214/32, 8.37.202.46/32, 8.171.45.116/32, 8.120.138.12/32, 8.220.42.132/32, 8.103.201.195/32, 8.142.37.11/32, 8.61.98.162/32, 8.142.103.100/32\nEndpoint = 103.59.240.119:12794\nPersistentKeepalive = 1"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 2",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = bcD0qj5Djp18HS2nfmHbg12xtVbEHqtUIL2ZxmUdjg0=\nAddress = 8.24.200.7/32, 5f00::f900:8075:a4e2/32\nDNS = 8.8.8.8, 1.1.1.1, 1a1f::3789:26c6:45fd, 1a1f::3789:55e3:2ec7\nMTU = 1300\nListenPort = 59120\n\n[Peer]\nPublicKey = ljizHABvty/yXGj0wRKRN5VGwV2nrD4u5t7S3KhUuHs=\nAllowedIPs = 8.70.232.8/32, 8.9.209.125/32, 8.150.232.11/32, 8.211.87.251/32, 8.166.59.86/32, 8.203.100.46/32, 8.41.57.102/32, 8.57.220.121/32, 8.218.143.190/32, 8.82.61.101/32\nEndpoint = 198.121.105.54:59120\nPersistentKeepalive = 1"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 3",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = WKb7tMtmZLh4Q8fVpGnJXH2r8E6uFmK3dS9vN1oP2kA=\nAddress = 45.148.85.76/24\nDNS = 45.148.85.76,8.8.8.8\n\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjS3Rl5GHcA3/5wQYs=\nEndpoint = 45.148.85.76:51820\nPersistentKeepalive = 25"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 4",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = bcD0qj5Djp18HS2nfmHbg12xtVbEHqtUIL2ZxmUdjg0=\nAddress = 8.209.50.32/32, 5f00::f900:4fd8:5040/32\nDNS = 8.8.8.8, 1.1.1.1, 1a1f::3789:c5fc:1c58, 1a1f::3789:7f8d:fdb2\nMTU = 1300\nListenPort = 37233\n\n[Peer]\nPublicKey = ljizHABvty/yXGj0wRKRN5VGwV2nrD4u5t7S3KhUuHs=\nAllowedIPs = 8.245.77.65/32, 8.25.228.52/32, 8.64.86.92/32, 8.96.210.32/32, 8.203.70.203/32, 8.181.83.135/32, 8.141.142.78/32, 8.39.29.87/32, 8.221.110.31/32, 8.202.3.31/32\nEndpoint = 102.241.147.149:37233\nPersistentKeepalive = 1"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 5",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = bcD0qj5Djp18HS2nfmHbg12xtVbEHqtUIL2ZxmUdjg0=\nAddress = 8.223.219.140/32, 5f00::f900:e049:46f5/32\nDNS = 8.8.8.8, 1.1.1.1, 1a1f::3789:2fd1:f760, 1a1f::3789:b055:afa8\nMTU = 1300\nListenPort = 54582\n\n[Peer]\nPublicKey = ljizHABvty/yXGj0wRKRN5VGwV2nrD4u5t7S3KhUuHs=\nAllowedIPs = 8.103.104.106/32, 8.118.196.54/32, 8.225.136.9/32, 8.51.187.119/32, 8.171.57.49/32, 8.35.28.71/32, 8.225.207.226/32, 8.174.203.94/32, 8.49.13.136/32, 8.16.180.61/32\nEndpoint = 113.51.186.201:54582\nPersistentKeepalive = 1"
+  },
+  {
+    "name": "کانفیگ کالاف دیوتی 6",
+    "type": "wireguard",
+    "config": "[Interface]\nPrivateKey = bcD0qj5Djp18HS2nfmHbg12xtVbEHqtUIL2ZxmUdjg0=\nAddress = 8.45.90.192/32, 5f00::f900:4461:6f62/32\nDNS = 8.8.8.8, 1.1.1.1, 1a1f::3789:ceaf:56ae, 1a1f::3789:4939:f049\nMTU = 1300\nListenPort = 43963\n\n[Peer]\nPublicKey = ljizHABvty/yXGj0wRKRN5VGwV2nrD4u5t7S3KhUuHs=\nAllowedIPs = 8.24.112.238/32, 8.184.235.12/32, 8.27.229.157/32, 8.184.53.255/32, 8.168.64.213/32, 8.218.32.106/32, 8.11.136.159/32, 8.235.198.247/32, 8.193.14.27/32, 8.90.34.180/32\nEndpoint = 214.112.190.111:43963\nPersistentKeepalive = 1"
   }
 ]
