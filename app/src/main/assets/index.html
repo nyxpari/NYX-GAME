@@ -63,13 +63,14 @@ button:active{transform:scale(.97)}button:disabled{opacity:.45}
 .badge{font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--line);color:var(--mut);background:#0a1030;font-weight:normal;white-space:nowrap}
 .badge.ok{color:var(--ok);border-color:#1b6b51;background:#0b2a25}.badge.bad{color:var(--bad);border-color:#6b2434;background:#2a0f1a}
 
-/* game tiles */
-#games{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:11px;overflow-wrap:anywhere}
-.g{position:relative;padding:8px 6px 9px;border-radius:16px;background:var(--card);border:1px solid var(--line);filter:grayscale(1) brightness(.6);transition:.2s}
-.g.in{filter:none;border-color:#2ee59d55;box-shadow:0 0 18px #2ee59d22}
-.g img,.g .ph{width:100%;aspect-ratio:1;object-fit:cover;display:block;margin:0 0 7px;border-radius:12px;background:#0a1030}
-.g .ph{display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--pri)}
-.g.in::after{content:"";position:absolute;top:5px;right:5px;width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok),0 0 0 3px #05070fcc}
+/* game tiles: small, fixed size */
+#games{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}
+.g{position:relative;height:96px;padding:9px 3px 5px;border-radius:14px;background:var(--card);border:1px solid var(--line);filter:grayscale(1) brightness(.6);transition:.2s;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+.g.in{filter:none;border-color:#2ee59d55;box-shadow:0 0 14px #2ee59d22}
+.g img,.g .ph{width:50px;height:50px;flex:none;object-fit:cover;border-radius:13px;background:#0a1030;margin:0 0 6px}
+.g .ph{display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--pri)}
+.g .nm{font-size:10px;line-height:1.35;max-height:27px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.g.in::after{content:"";position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok),0 0 0 2px #05070fcc}
 
 /* subscription */
 .timer{font-size:30px;font-weight:900;text-align:center;margin:4px 0 2px;letter-spacing:1px;font-variant-numeric:tabular-nums}
@@ -77,6 +78,15 @@ button:active{transform:scale(.97)}button:disabled{opacity:.45}
 .row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #18204a;font-size:13px}.row:last-child{border:0}.row span:first-child{color:var(--mut)}
 .note{background:linear-gradient(135deg,#1c1745,#12183a);border:1px solid #3a2f7a;border-radius:14px;padding:12px;font-size:12.5px;margin:12px 0;text-align:right;line-height:1.9}
 .premium .sec::before{background:linear-gradient(var(--gold),#ff8a3d);box-shadow:0 0 10px var(--gold)}
+
+/* server picker */
+.srv{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.srv button{display:flex;align-items:center;gap:10px;text-align:right;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.srv button::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #46507f}
+.srv button.sel{border-color:var(--gold);background:linear-gradient(135deg,#2a2210,#12183a)}
+.srv button.sel::before{border-color:var(--gold);background:radial-gradient(var(--gold) 45%,transparent 50%)}
+.srv small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.srv b{font-size:13.5px}
 
 /* config cards (DNS / COD) */
 .cfg-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -89,6 +99,11 @@ button:active{transform:scale(.97)}button:disabled{opacity:.45}
 .cfg-state.ok{color:var(--ok)}.cfg-state.ok::before{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .cfg-state.bad::before{background:var(--bad)}.cfg-state.bad{color:var(--mut)}
 .cfg-actions{display:flex;gap:8px;margin-top:12px}.cfg-actions button{flex:1;padding:10px}
+
+/* support */
+.tg{text-align:center}
+.tg .ic{width:54px;height:54px;margin:2px auto 10px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;color:#fff;background:linear-gradient(135deg,#229ed9,#5b7bff);box-shadow:0 6px 20px #229ed955}
+.tg b{display:block;font-size:15px;margin-bottom:4px}
 
 /* sections */
 section{display:none}section.on{display:block;animation:f .28s}@keyframes f{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
@@ -144,6 +159,8 @@ input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #8b5cff33}
     <button class="pbtn" id="wpower" data-s="off"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span class="lbl">اتصال</span></button>
   </div>
   <div class="msg" id="wmsg" aria-live="polite"></div>
+  <div class="sec" style="margin-top:14px">انتخاب سرور</div>
+  <div class="srv" id="srv-list"><p class="muted">بعد از ورود، سرورها اینجا نمایش داده می‌شوند.</p></div>
   <div class="card">
     <div class="timer" id="acc-timer">—</div><div class="muted" style="text-align:center">زمان باقی‌مانده اشتراک</div>
     <div style="height:10px"></div>
@@ -152,7 +169,7 @@ input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #8b5cff33}
     <div class="row"><span>پایان اشتراک</span><b id="acc-exp">—</b></div>
   </div>
   <div class="note" id="acc-note" style="display:none"></div>
-  <button class="pri wide" id="acc-buy" style="display:none">خرید / تمدید اشتراک</button>
+  <button class="pri wide" id="acc-buy">خرید / تمدید اشتراک</button>
   <button class="wide ghost" id="acc-refresh">بروزرسانی</button>
   <button class="wide danger" id="acc-out">خروج از حساب</button>
 </section>
@@ -172,14 +189,32 @@ input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #8b5cff33}
   <div id="cod-list"><p class="muted">در حال دریافت کانفیگ‌ها…</p></div>
   <button id="cod-refresh" class="wide ghost">بارگذاری مجدد</button>
 </section>
+<!-- 5) support (links are opened by the buttons; the addresses are never shown) -->
+<section id="support">
+  <div class="sec">پشتیبانی</div>
+  <p class="sub">برای خرید اشتراک، تمدید یا هر مشکلی، از همین‌جا در تلگرام پیام بده.</p>
+  <div class="card tg">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M21.5 3.5 2.8 10.7l5.4 2 2 5.6 2.9-3.6 4.6 3.4z"/><path d="m8.2 12.7 9.3-6.6"/></svg></div>
+    <b>پشتیبانی و خرید اشتراک</b>
+    <p class="sub" style="text-align:center">خرید و تمدید اشتراک، فعال‌سازی حساب و رفع مشکلات</p>
+    <button class="pri wide" data-url="https://t.me/nyxpari">ارتباط با پشتیبانی</button>
+  </div>
+  <div class="card tg">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg></div>
+    <b>کانال تلگرام</b>
+    <p class="sub" style="text-align:center">اخبار، اطلاعیه‌ها و آپدیت‌های برنامه</p>
+    <button class="pri wide" data-url="https://t.me/Nyvex_X">عضویت در کانال</button>
+  </div>
+</section>
 <div class="foot">NYX · GAME</div>
 </main>
 
 <nav>
   <button class="on" data-tab="play"><svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.2 2L15 14H9l-1.8 2A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4z"/><path d="M7.5 11v3M6 12.5h3M16 11.5h.01M18 13h.01"/></svg>رایگان</button>
   <button data-tab="wg"><svg viewBox="0 0 24 24"><path d="M3 18h18M4 18 3 7l5 4 4-6 4 6 5-4-1 11"/></svg>ویژه</button>
-  <button data-tab="dns"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>DNS</button>
+  <button data-tab="dns" id="nav-dns" style="display:none"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>DNS</button>
   <button data-tab="cod"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>کالاف</button>
+  <button data-tab="support"><svg viewBox="0 0 24 24"><path d="M21.5 3.5 2.8 10.7l5.4 2 2 5.6 2.9-3.6 4.6 3.4z"/><path d="m8.2 12.7 9.3-6.6"/></svg>پشتیبانی</button>
 </nav>
 
 <script>
@@ -211,7 +246,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 /* ---------- game tiles ---------- */
 function tile(name,inst,node){
   const d=document.createElement('div');d.className='g'+(inst?' in':'');
-  d.append(node,name);return d;
+  const n=document.createElement('span');n.className='nm';n.textContent=name;d.append(node,n);return d;
 }
 function pic(src,name){
   const i=new Image();i.alt='';i.src=src;
@@ -251,7 +286,7 @@ function nyxProgress(text){if($('power').dataset.s==='busy')$('msg').textContent
 function nyxWgState(s,detail){applyState('wpower','wmsg',s,detail);if(s==='on')startTick();}
 function nyxWgProgress(text){if($('wpower').dataset.s==='busy')$('wmsg').textContent=text;}
 $('power').onclick=()=>A&&A.toggle();
-$('wpower').onclick=()=>A&&A.toggleWg();
+$('wpower').onclick=()=>A&&A.toggleWg(selServer);
 
 /* ---------- config cards (COD + DNS share the same code) ---------- */
 const KINDS={
@@ -316,7 +351,21 @@ $('cod-refresh').onclick=()=>A&&A.codConfigs();
 $('dns-refresh').onclick=()=>A&&A.dnsList();
 
 /* ---------- subscription / login ---------- */
-let target=0,tickId=0,supportLink='';
+let target=0,tickId=0,supportLink='',selServer=-9;
+function renderServers(list,oldHost){
+  const root=$('srv-list');root.innerHTML='';
+  if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=oldHost?'لیست سرورها از هاست دریافت نشد؛ فایل‌های هاست را بروزرسانی کنید.':'هنوز سروری برای شما ثبت نشده است.';root.append(p);selServer=-9;return;}
+  let saved=-9;try{saved=parseInt(localStorage.getItem('nyx_server'));}catch(e){}
+  if(!list.some(x=>x.id===selServer))selServer=list.some(x=>x.id===saved)?saved:list[0].id;
+  list.forEach(x=>{
+    const b=document.createElement('button');b.className=x.id===selServer?'sel':'';
+    const t=document.createElement('div'),n=document.createElement('b');n.textContent=x.name;t.append(n);
+    if(x.note){const sm=document.createElement('small');sm.textContent=x.note;t.append(sm);}
+    b.append(t);
+    b.onclick=()=>{selServer=x.id;try{localStorage.setItem('nyx_server',String(x.id));}catch(e){}renderServers(list);};
+    root.append(b);
+  });
+}
 const pad=n=>String(n).padStart(2,'0');
 function fmt(sec){
   if(sec<=0)return '۰۰:۰۰:۰۰';
@@ -333,29 +382,37 @@ function tick(){
 }
 function setRemaining(sec){target=Date.now()+sec*1000;startTick();}
 function nyxExpiry(sec){setRemaining(sec);}
+function setDnsTab(on){
+  $('nav-dns').style.display=on?'':'none';
+  if(!on&&$('dns').classList.contains('on'))document.querySelector('nav button[data-tab=play]').click();
+}
+document.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>{
+  const u=b.dataset.url;if(A)A.openUrl(u);else window.open(u,'_blank');
+});
 function showLogin(on){$('login').classList.toggle('on',on);}
-function nyxNeedLogin(){showLogin(true);}
+function nyxNeedLogin(){setDnsTab(false);showLogin(true);}
 function nyxAccountRefresh(){A&&A.account();}
 function nyxAccount(raw){
   const r=JSON.parse(raw);
   if(!r.ok){
-    if(r.auth===false){target=0;tick();if($('wg').classList.contains('on'))showLogin(true);}
+    if(r.auth===false){target=0;tick();setDnsTab(false);if($('wg').classList.contains('on'))showLogin(true);}
     return;
   }
   showLogin(false);
+  setDnsTab(true);
   setRemaining(r.remaining||0);
   $('acc-user').textContent=r.username;
   $('acc-status').textContent=r.active?'فعال':'تمام شده';
   $('acc-exp').textContent=r.expires_at?new Date(r.expires_at*1000).toLocaleString('fa-IR'):'—';
   const n=$('acc-note');n.style.display=r.announce?'block':'none';n.textContent=r.announce||'';
-  supportLink=r.support||'';$('acc-buy').style.display=supportLink?'block':'none';
+  renderServers(r.servers||[],!r.servers);
 }
 function nyxLogin(raw){
   const r=JSON.parse(raw);$('lbtn').disabled=false;$('lbtn').textContent='ورود';
   if(r.ok){$('lerr').textContent='';$('lp').value='';A.account();}
   else $('lerr').textContent=r.error||'ورود ناموفق بود';
 }
-function nyxLoggedOut(){target=0;tick();showLogin(true);$('acc-user').textContent='—';$('acc-status').textContent='—';$('acc-exp').textContent='—';}
+function nyxLoggedOut(){target=0;tick();renderServers([]);setDnsTab(false);showLogin(true);$('acc-user').textContent='—';$('acc-status').textContent='—';$('acc-exp').textContent='—';}
 $('lbtn').onclick=()=>{
   if(!A)return;const u=$('lu').value.trim(),p=$('lp').value;
   if(!u||!p){$('lerr').textContent='نام کاربری و رمز را وارد کنید';return;}
@@ -364,11 +421,11 @@ $('lbtn').onclick=()=>{
 $('lskip').onclick=()=>{showLogin(false);document.querySelector('nav button[data-tab=play]').click();};
 $('acc-refresh').onclick=()=>A&&A.account();
 $('acc-out').onclick=()=>{if(A)A.logout();};
-$('acc-buy').onclick=()=>{if(supportLink&&A)A.openUrl(supportLink);};
+$('acc-buy').onclick=()=>document.querySelector('nav button[data-tab=support]').click();
 tick();
 
 if(A){
-  try{ if(A.hasToken())A.account(); }catch(e){}
+  try{ if(A.hasToken()){setDnsTab(true);A.account();} }catch(e){}
   try{const g=JSON.parse(A.installedGames());renderGames(g.installed,g.others);}catch(e){}
   A.ready();
   A.codConfigs();
