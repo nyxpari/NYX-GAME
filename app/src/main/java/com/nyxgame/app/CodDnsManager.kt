@@ -14,24 +14,60 @@ import java.util.concurrent.TimeUnit
 /** Loads COD DNS entries from the repository root and verifies that the selected DNS server answers. */
 object CodDnsManager {
     private const val CONFIG_URL = "https://raw.githubusercontent.com/nyxpari/NYX-GAME/main/cod-configs.json"
+    private const val CONFIG_URL_CDN = "https://cdn.jsdelivr.net/gh/nyxpari/NYX-GAME@main/cod-configs.json"
+    private const val CONFIG_URL_GH = "https://github.com/nyxpari/NYX-GAME/raw/main/cod-configs.json"
 
-    /** GitHub first; if it is unreachable the last downloaded copy, then the copy bundled in the APK. */
+    /** GitHub first (also through mirrors and our host); if nothing answers: last downloaded copy, then the APK copy. */
     fun load(context: Context): JSONArray {
         val cache = File(context.filesDir, "cod-configs.cache.json")
         try {
-            val body = download()
-            val array = JSONArray(body)
-            try { cache.writeText(body) } catch (_: Exception) { }
-            return array
+            val body = fetchFirst(context)
+            if (body != null) {
+                val array = JSONArray(body)
+                try { cache.writeText(body) } catch (_: Exception) { }
+                return array
+            }
         } catch (_: Exception) { }
         try { if (cache.exists()) return JSONArray(cache.readText()) } catch (_: Exception) { }
         return JSONArray(context.assets.open("cod-configs.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
     }
 
-    private fun download(): String {
-        val connection = java.net.URL(CONFIG_URL).openConnection() as java.net.HttpURLConnection
-        connection.connectTimeout = 8000
-        connection.readTimeout = 8000
+    /** All addresses are tried at the same time; the answer of the highest-priority one that works wins. */
+    private fun fetchFirst(context: Context): String? {
+        val sources: List<() -> String?> = listOf(
+            { download(CONFIG_URL) },
+            { download(CONFIG_URL_CDN) },
+            { download(CONFIG_URL_GH) },
+            { hostCod(context) }
+        )
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(sources.size)
+        try {
+            val futures = sources.map { source ->
+                pool.submit(java.util.concurrent.Callable<String?> {
+                    try { source()?.takeIf { JSONArray(it).length() > 0 } } catch (_: Exception) { null }
+                })
+            }
+            val start = System.currentTimeMillis()
+            for ((index, future) in futures.withIndex()) {
+                val limit = if (index == 0) 5000L else 13000L
+                val wait = maxOf(200L, start + limit - System.currentTimeMillis())
+                val result = try { future.get(wait, TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+                if (result != null) return result
+            }
+            return null
+        } finally { pool.shutdownNow() }
+    }
+
+    /** Copy kept by our host (it downloads the same GitHub file, or serves one pasted in the panel). */
+    private fun hostCod(context: Context): String? {
+        val r = Api.post(context, "cod")
+        return if (r.optBoolean("ok")) r.optString("json").takeIf { it.isNotBlank() } else null
+    }
+
+    private fun download(address: String): String {
+        val connection = java.net.URL(address).openConnection() as java.net.HttpURLConnection
+        connection.connectTimeout = 7000
+        connection.readTimeout = 9000
         connection.setRequestProperty("Cache-Control", "no-cache")
         try {
             if (connection.responseCode !in 200..299) throw IllegalStateException("HTTP ${connection.responseCode}")
