@@ -92,7 +92,7 @@ button:active{transform:scale(.97)}button:disabled{opacity:.45}
 .cfg-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .cfg-top b{font-size:14px}
 .tag{font-size:10.5px;padding:3px 9px;border-radius:20px;background:#22d3ee1a;color:var(--cy);border:1px solid #22d3ee44}
-.ips{direction:ltr;text-align:left;font-family:monospace;font-size:11.5px;color:var(--mut);margin:8px 0 2px}
+.vip{display:inline-block;margin:8px 0 2px;padding:4px 14px;border-radius:20px;font-size:12px;font-weight:bold;letter-spacing:2px;color:#2a1c00;background:linear-gradient(90deg,#ffd76a,#ff9d3d);box-shadow:0 0 14px #ffbf4755}
 .cfg-note{font-size:12px;color:var(--mut);margin-top:6px}
 .cfg-state{font-size:12.5px;margin:10px 0 0;color:var(--mut);display:flex;align-items:center;gap:7px}
 .cfg-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#46507f}
@@ -177,7 +177,6 @@ input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #8b5cff33}
 <!-- 3) gaming DNS from host -->
 <section id="dns">
   <div class="sec">DNS گیمینگ</div>
-  <p class="sub">یک DNS انتخاب کن و «اتصال» را بزن. فقط بازی‌ها از آن استفاده می‌کنند و بقیهٔ ترافیک گوشی دست نمی‌خورد.</p>
   <div id="dns-list"><p class="muted">در حال دریافت لیست…</p></div>
   <button id="dns-refresh" class="wide ghost">بارگذاری مجدد</button>
 </section>
@@ -291,7 +290,7 @@ $('wpower').onclick=()=>A&&A.toggleWg(selServer);
 /* ---------- config cards (COD + DNS share the same code) ---------- */
 const KINDS={
   cod:{root:'cod-list',conn:i=>A.connectCod(i),disc:()=>A.disconnectCod(),active:()=>A.codActive(),empty:'کانفیگی ثبت نشده است.'},
-  dns:{root:'dns-list',conn:i=>A.connectDns(i),disc:()=>A.disconnectDns(),active:()=>A.dnsActive(),empty:'هنوز DNS ای در پنل هاست ثبت نشده است.'}
+  dns:{root:'dns-list',conn:i=>A.connectDns(i),disc:()=>A.disconnectDns(),active:()=>A.dnsActive(),empty:''}
 };
 function cfgParts(k,i){
   const st=$(k+'-state-'+i);if(!st)return null;
@@ -305,14 +304,14 @@ function cfgOff(k,i,text){
 function cfgReset(k){document.querySelectorAll('[id^="'+k+'-state-"]').forEach(s=>cfgOff(k,s.id.slice(k.length+7)));}
 function buildCards(k,list){
   const K=KINDS[k],root=$(K.root);root.innerHTML='';
-  if(!list.length){root.innerHTML='<p class="muted"></p>';root.firstChild.textContent=K.empty;return;}
+  if(!list.length){if(K.empty){root.innerHTML='<p class="muted"></p>';root.firstChild.textContent=K.empty;}return;}
   list.forEach((item,index)=>{
     const card=document.createElement('div');card.className='cfg';
     const top=document.createElement('div');top.className='cfg-top';
     const title=document.createElement('b');title.textContent=item.name||('کانفیگ '+(index+1));top.append(title);
     if(item.game){const t=document.createElement('span');t.className='tag';t.textContent=GAME_NAMES[item.game]||item.game;top.append(t);}
     card.append(top);
-    if(k==='dns'&&item.dns){const ips=document.createElement('div');ips.className='ips';ips.textContent=item.dns;card.append(ips);}
+    if(k==='dns'&&item.dns){const v=document.createElement('div');v.className='vip';v.textContent='DNS VIP';card.append(v);}
     if(item.note){const n=document.createElement('div');n.className='cfg-note';n.textContent=item.note;card.append(n);}
     const state=document.createElement('div');state.className='cfg-state bad';state.id=k+'-state-'+index;state.textContent='قطع';
     const actions=document.createElement('div');actions.className='cfg-actions';
