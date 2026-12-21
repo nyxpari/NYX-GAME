@@ -69,3 +69,4 @@ Supported URI schemes in the converter: VLESS, VMess, Trojan and Shadowsocks. Ad
 - New UI: login screen (only in the subscription tab), live countdown, bottom navigation.
 - New tab "DNS": the DNS list comes from the host admin panel (`action=dns`, public). A DNS-only tunnel is applied to all installed games, or only to the game chosen in the entry.
 - Redesigned gaming UI (neon cards, SVG icons, animated power button, 4-tab navigation).
+- Subscription tab: several WireGuard servers can be added in the panel (.conf upload); the user picks one in the app.
