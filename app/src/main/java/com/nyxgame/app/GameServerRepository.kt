@@ -20,10 +20,24 @@ object GameServerRepository {
     private const val PREFS = "nyx_game_servers"
     private const val KEY_SERVERS = "servers_json"
     private const val KEY_SOURCE_PREFIX = "source_"
+    private const val HOST_SOURCE = "host:free"
+    /** First our own host (reachable inside Iran), then GitHub and a CDN mirror of the same files. */
     private val sources = listOf(
-        "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub3.txt",
-        "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub1.txt",
-        "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub11.txt"
+        HOST_SOURCE,
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub3.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub5.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub9.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub14.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub15.txt",
+        "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub17.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub1.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub3.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub5.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub9.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub14.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub15.txt",
+        "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/Sub17.txt"
     )
 
     data class SyncResult(val changed: Boolean, val serverCount: Int, val updatedSources: Int)
@@ -62,8 +76,8 @@ object GameServerRepository {
         val pool = java.util.concurrent.Executors.newFixedThreadPool(sources.size)
         val bodies: List<String?> = try {
             pool.invokeAll(sources.map { source ->
-                java.util.concurrent.Callable<String?> { try { download(source) } catch (_: Exception) { null } }
-            }, 15, TimeUnit.SECONDS).map { try { it.get() } catch (_: Exception) { null } }
+                java.util.concurrent.Callable<String?> { try { download(context, source) } catch (_: Exception) { null } }
+            }, 22, TimeUnit.SECONDS).map { try { it.get() } catch (_: Exception) { null } }
         } finally { pool.shutdownNow() }
         if (bodies.any { it != null }) editor.putLong("last_sync", System.currentTimeMillis())
         sources.indices.forEach { index ->
@@ -83,6 +97,7 @@ object GameServerRepository {
             }
             val servers = lines.mapNotNull { parseServer(it) }
                 .distinctBy { it.optString("uri").substringBefore('#').trim() }
+                .take(3000)
             val array = JSONArray()
             servers.forEach { array.put(it) }
             prefs.edit().putString(KEY_SERVERS, array.toString()).apply()
@@ -92,7 +107,16 @@ object GameServerRepository {
         return SyncResult(false, count, 0)
     }
 
-    private fun download(address: String): String? {
+    /** The free list kept by the host panel (manual links + sources the host downloaded). */
+    private fun hostFree(context: Context): String? {
+        val r = Api.post(context, "free")
+        val links = r.optJSONArray("links") ?: return null
+        if (!r.optBoolean("ok") || links.length() == 0) return null
+        return (0 until links.length()).joinToString("\n") { links.getString(it) }
+    }
+
+    private fun download(context: Context, address: String): String? {
+        if (address == HOST_SOURCE) return hostFree(context)
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 7000
             readTimeout = 10000
