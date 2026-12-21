@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     @Volatile private var pendingCod = -1
     @Volatile private var wgState = "off"
     @Volatile private var pendingDns = -1
+    @Volatile private var pendingWgServer = -9
     @Volatile private var dnsItems = JSONArray()
 
     @Suppress("SetJavaScriptEnabled")
@@ -99,7 +100,7 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        @JavascriptInterface fun toggleWg() {
+        @JavascriptInterface fun toggleWg(server: Int) {
             runOnUiThread {
                 if (wgState == "busy" || wgState == "on") {
                     job.incrementAndGet()
@@ -107,7 +108,7 @@ class MainActivity : Activity() {
                     Thread { stopWg() }.start()
                 } else {
                     val permission = VpnService.prepare(this@MainActivity)
-                    if (permission != null) startActivityForResult(permission, REQ_VPN_WG) else connectWg()
+                    if (permission != null) { pendingWgServer = server; startActivityForResult(permission, REQ_VPN_WG) } else connectWg(server)
                 }
             }
         }
@@ -122,12 +123,13 @@ class MainActivity : Activity() {
             Thread {
                 val prefs = getSharedPreferences("nyx_account", MODE_PRIVATE)
                 val r = Api.post(this@MainActivity, "dns")
+                if (r.optBoolean("auth", true) == false) { js("nyxNeedLogin()"); return@Thread }
                 var list: JSONArray? = null
                 if (r.optBoolean("ok") && r.optJSONArray("list") != null) {
                     list = r.getJSONArray("list")
                     prefs.edit().putString("dns_cache", list.toString()).apply()
                 } else {
-                    list = try { JSONArray(prefs.getString("dns_cache", "[]") ?: "[]") } catch (_: Exception) { null }
+                    list = try { if (Api.hasToken(this@MainActivity)) JSONArray(prefs.getString("dns_cache", "[]") ?: "[]") else null } catch (_: Exception) { null }
                 }
                 if (list == null) js("nyxDnsLoadError(${JSONObject.quote(r.optString("error", "دریافت لیست ناموفق بود"))})")
                 else { dnsItems = list; js("nyxDnsList(${JSONObject.quote(list.toString())})") }
@@ -394,7 +396,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- subscription WireGuard (games only)
 
     /** Gets the WireGuard config from the host (only with an active subscription) and tunnels ONLY the installed games. */
-    private fun connectWg() {
+    private fun connectWg(server: Int) {
         val id = job.incrementAndGet()
         show("off")
         wgState = "off"
@@ -408,7 +410,7 @@ class MainActivity : Activity() {
                 val apps = games()
                 if (apps.none { !GameCatalog.isSpeedtest(it.packageName) }) { showWg("nogame"); return@Thread }
                 wgProgress(id, "در حال بررسی اشتراک…")
-                val r = Api.post(this, "config")
+                val r = Api.post(this, "config", JSONObject().put("server", server))
                 if (id != job.get()) return@Thread
                 if (!r.optBoolean("ok")) {
                     if (r.optBoolean("auth", true) == false) { showWg("noauth"); js("nyxNeedLogin()") }
@@ -603,7 +605,7 @@ class MainActivity : Activity() {
                 if (resultCode == RESULT_OK) startDns(index)
                 else js("nyxDnsResult($index,${JSONObject().put("ok", false).put("error", "مجوز VPN تأیید نشد")})")
             }
-            REQ_VPN_WG -> if (resultCode == RESULT_OK) connectWg() else showWg("denied")
+            REQ_VPN_WG -> if (resultCode == RESULT_OK) connectWg(pendingWgServer) else showWg("denied")
             REQ_VPN_COD -> {
                 val index = pendingCod
                 pendingCod = -1

@@ -43,5 +43,5 @@ object Api {
     }
 
     fun logout(c: Context) { try { post(c, "logout") } catch (_: Exception) { }; clear(c) }
-    fun clear(c: Context) { prefs(c).edit().remove("token").apply() }
+    fun clear(c: Context) { prefs(c).edit().remove("token").remove("dns_cache").apply() }
 }
