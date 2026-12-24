@@ -8,7 +8,7 @@ import java.net.URL
 
 /** Talks to backend/api.php on the host. Change BASE to your own HTTPS address. */
 object Api {
-    const val BASE = "https://ezzgame.ir/nyx/api.php"
+    const val BASE = "https://nyxgamer.ir/api.php"
     private const val PREFS = "nyx_account"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
